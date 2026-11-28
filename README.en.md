@@ -34,7 +34,7 @@ You need:
 
 <img src="docs/images/product.png" width="760" alt="Product dossier">
 
-**3. Read the brief each morning.** Outpost runs once a day, at 08:00 by default. The most important items come first, and every one has been fact-checked. Click **Ask more** on any item to chat about it.
+**3. Read the brief each morning.** Outpost runs once a day, at 08:00 by default. The most important items come first, and every one has been fact-checked. Click **Ask more** on any item to chat about it. At the bottom of the brief, **All briefs** lists every day; one click opens that day's.
 
 **4. Add products and move them between tracks.** Under a track, click **+ Add a product**. Type a product's name, or ask Outpost for another round of recommendations. Outpost also suggests newly appeared products for each track once a week, under **Suggestions** (you can turn this off on the track's page). The **⋯** menu on a product page moves the product to another track, or adds it there too.
 

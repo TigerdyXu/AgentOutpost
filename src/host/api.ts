@@ -93,13 +93,17 @@ export interface BriefView {
   sources: Source[]
   /** For each of `findings` that changed the profile, the dimensions it changed (`changedBy`). */
   changed: Record<Id, DimensionKey[]>
-  /** The latest earlier day with a brief (「‹ 昨天」), or null. */
+  /** The latest earlier day with a brief (「‹ 11-27 周五」), or null. */
   prevDate: string | null
+  /** The earliest later day with a brief, or null (M3.5: stepping forward through the history). */
+  nextDate: string | null
   /** The user's notes on `findings` (M3.3), by finding. */
   notes: Record<Id, Note>
   /** The weekly recaps whose paragraph was written that day (M3.4): 「上周回顾已出」. */
   recaps: { trackId: Id; track: string; week: string }[]
 }
+/** One day of the brief's history (M3.5). */
+export interface BriefDay { date: string; gist: string; worth: number; minor: number; unread: number }
 export interface CandidatesView {
   /** The latest recommendation of the track (its run id), or null when it never had one. */
   batchId: Id | null
@@ -213,6 +217,11 @@ export interface Api {
   'GET health': { response: { ok: true } }
   'GET state': { response: StateView }
   'GET brief': { query?: { date?: string }; response: BriefView }
+  /**
+   * Every day with a brief, newest first (M3.5, 「往期哨报」): its summary, how many findings it shows (main and minor,
+   * those still shown) and how many of the main ones are unread.
+   */
+  'GET briefs': { response: { days: BriefDay[] } }
   'POST findings/:id/read': { response: { ok: true } }
   /**
    * Writes the user's note on a product or a finding (M3.3); a blank `text` erases it. At most `NOTE_MAX[kind]`
@@ -783,11 +792,12 @@ export function createApi(rt: Runtime): (route: string, req: ApiRequestParts) =>
       const date = query.date === undefined ? rt.today() : day(query.date, 'date')
       const brief = repo.getBrief(date)
       const prevDate = repo.previousBriefDate(date)
+      const nextDate = repo.nextBriefDate(date)
       const recaps = repo.listRecaps().filter(r => localDate(new Date(r.createdAt)) === date).flatMap(r => {
         const t = repo.listTracks().find(each => each.id === r.trackId)
         return t && t.status !== 'archived' ? [{ trackId: t.id, track: t.name, week: r.week }] : []
       })
-      if (!brief) return { brief: null, findings: [], products: [], sources: [], changed: {}, prevDate, notes: {}, recaps }
+      if (!brief) return { brief: null, findings: [], products: [], sources: [], changed: {}, prevDate, nextDate, notes: {}, recaps }
       const findings = [...brief.findingIds, ...brief.minorIds].flatMap(id => repo.getFinding(id) ?? []).filter(isShown)
       return {
         // What the day cost as it stands now: a map drawn, or a topic looked into, after the brief was written counts too.
@@ -797,6 +807,7 @@ export function createApi(rt: Runtime): (route: string, req: ApiRequestParts) =>
         sources: repo.getSources(findings.flatMap(f => f.sourceIds)),
         changed: changedBy(findings),
         prevDate,
+        nextDate,
         notes: Object.fromEntries(repo.notesOf('finding', findings.map(f => f.id))),
         recaps,
       }
@@ -811,6 +822,18 @@ export function createApi(rt: Runtime): (route: string, req: ApiRequestParts) =>
       if ([...text.trim()].length > NOTE_MAX[kind]) throw new ApiError(400, say('noteTooLong', { max: NOTE_MAX[kind] }))
       return { note: repo.setNote(kind, req.params.id!, text) }
     },
+
+    'GET briefs': () => ({
+      days: repo.listBriefs().map(brief => {
+        const shown = new Map([...brief.findingIds, ...brief.minorIds].flatMap(id => { const f = repo.getFinding(id); return f && isShown(f) ? [[id, f] as const] : [] }))
+        return {
+          date: brief.date, gist: brief.gist,
+          worth: brief.findingIds.filter(id => shown.has(id)).length,
+          minor: brief.minorIds.filter(id => shown.has(id)).length,
+          unread: unreadCount(brief, shown),
+        }
+      }),
+    }),
 
     'POST findings/:id/read': ({ params }) => {
       if (!repo.getFinding(params.id!)) notFound(say('findingNotFound'))

@@ -337,7 +337,7 @@ describe('GET brief', () => {
   it('returns another day\'s brief, and an empty one for a day without', async () => {
     expect(ok(await host.call('GET', 'brief?date=2026-11-23')).json<ApiResponse<'GET brief'>>()).toMatchObject({ brief: { date: '2026-11-23' }, prevDate: '2026-11-20' })
     expect(ok(await host.call('GET', 'brief?date=2026-11-20')).json<ApiResponse<'GET brief'>>().prevDate).toBeNull()
-    expect(ok(await host.call('GET', 'brief?date=2026-11-24')).json()).toEqual({ brief: null, findings: [], products: [], sources: [], changed: {}, prevDate: '2026-11-23', notes: {}, recaps: [] })
+    expect(ok(await host.call('GET', 'brief?date=2026-11-24')).json()).toEqual({ brief: null, findings: [], products: [], sources: [], changed: {}, prevDate: '2026-11-23', nextDate: '2026-11-25', notes: {}, recaps: [] })
   })
 
   it('says which dimensions each finding actually changed: those whose card a version of it cites, not the ones it names', async () => {
@@ -2093,6 +2093,21 @@ describe('the track page (M2.1)', () => {
     ok(await host.call('POST', 'lookup', { on: true }))
     expect(host.driver.shared.has('outpost_lookup')).toBe(true)
     expect((await host.call('POST', 'lookup', { on: 'yes' })).status).toBe(400)
+  })
+
+  it('lists every day’s brief, newest first, with what it still shows and how much is unread (M3.5)', async () => {
+    addProduct('p1', 'Cursor')
+    const unread = addFinding('p1', {}, '2026-11-24')
+    const seen = addFinding('p1', { read: true }, '2026-11-24')
+    const minor = addFinding('p1', { importance: 'minor' }, '2026-11-24')
+    const gone = addFinding('p1', { status: 'withdrawn' }, '2026-11-24')
+    putBrief('2026-11-24', [unread.id, seen.id, gone.id], { minorIds: [minor.id], gist: '后台 Agent 上线' })
+    putBrief('2026-11-22', [], { gist: '今天没有值得看的变化' })
+    expect(ok(await host.call('GET', 'briefs')).json<ApiResponse<'GET briefs'>>().days).toEqual([
+      { date: '2026-11-24', gist: '后台 Agent 上线', worth: 2, minor: 1, unread: 1 },
+      { date: '2026-11-22', gist: '今天没有值得看的变化', worth: 0, minor: 0, unread: 0 },
+    ])
+    expect(ok(await host.call('GET', 'brief?date=2026-11-22')).json<ApiResponse<'GET brief'>>()).toMatchObject({ prevDate: null, nextDate: '2026-11-24' })
   })
 
   it('gives a track’s weekly recap: by default last week, or this one for a newer track; any day names its week (M3.4)', async () => {

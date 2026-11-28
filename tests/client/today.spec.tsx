@@ -131,28 +131,52 @@ describe('the day', () => {
     expect(title()).toBe('11月22日 · 周日')
   })
 
-  it('goes back to the day before, and back to today from an earlier day', async () => {
+  it('steps to the day before and after by their dates, and back to today (M3.5)', async () => {
     const { api, context } = await show({ ...view([finding('f1', 'p1')]), prevDate: '2026-11-24' })
     expect(api.requests.find(r => r.path === 'brief')!.query).toEqual({})
-    expect(all('.op-day-nav button').map(button => button.textContent)).toEqual(['‹ 昨天', '全部已读'])
-    await click('‹ 昨天')
+    expect(all('.op-day-nav button').map(button => button.textContent)).toEqual(['‹ 11月24日 周二', '全部已读'])
+    await click('‹ 11月24日 周二')
     expect(context.navigate).toHaveBeenCalledWith({ page: 'today', date: '2026-11-24' })
     unmount()
 
-    // On an earlier day the page asks for that day, and offers the way back.
-    const past = await show({ ...view([finding('f1', 'p1')], { briefExtra: { date: '2026-11-24' } }), prevDate: '2026-11-21' }, { route: { page: 'today', date: '2026-11-24' } })
-    expect(past.api.requests.find(r => r.path === 'brief')!.query).toEqual({ date: '2026-11-24' })
-    expect(title()).toBe('11月24日 · 周二')
-    expect(all('.op-day-nav button').map(button => button.textContent)).toEqual(['今天 ›', '‹ 昨天', '全部已读'])
+    // On an earlier day the page asks for that day, and offers the days around it: a later one by its date…
+    const past = await show({ ...view([finding('f1', 'p1')], { briefExtra: { date: '2026-11-21' } }), prevDate: '2026-11-20', nextDate: '2026-11-24' }, { route: { page: 'today', date: '2026-11-21' } })
+    expect(past.api.requests.find(r => r.path === 'brief')!.query).toEqual({ date: '2026-11-21' })
+    expect(title()).toBe('11月21日 · 周六')
+    expect(all('.op-day-nav button').map(button => button.textContent)).toEqual(['‹ 11月20日 周五', '11月24日 周二 ›', '全部已读'])
+    await click('11月24日 周二 ›')
+    expect(past.context.navigate).toHaveBeenCalledWith({ page: 'today', date: '2026-11-24' })
+    unmount()
+    // …and today's as 今天.
+    const last = await show({ ...view([finding('f1', 'p1')], { briefExtra: { date: '2026-11-24' } }), prevDate: '2026-11-21', nextDate: '2026-11-25' }, { route: { page: 'today', date: '2026-11-24' } })
     await click('今天 ›')
-    expect(past.context.navigate).toHaveBeenCalledWith({ page: 'today' })
-    await click('‹ 昨天')
-    expect(past.context.navigate).toHaveBeenCalledWith({ page: 'today', date: '2026-11-21' })
+    expect(last.context.navigate).toHaveBeenCalledWith({ page: 'today' })
   })
 
-  it('disables ‹ 昨天 when there is no earlier brief', async () => {
+  it('lists every day’s brief under the day, newest first, the day shown marked; one opens that day (M3.5)', async () => {
+    const { context } = await show({ ...view([finding('f1', 'p1')], { briefExtra: { date: '2026-11-24' } }), prevDate: '2026-11-21', nextDate: '2026-11-25' }, { route: { page: 'today', date: '2026-11-24' } }, {
+      'GET briefs': { days: [
+        { date: '2026-11-25', gist: '今天的主线是从内测走向全量。', worth: 7, minor: 6, unread: 3 },
+        { date: '2026-11-24', gist: '小豆开始收费。', worth: 1, minor: 1, unread: 0 },
+        { date: '2026-11-21', gist: '今天没有值得看的变化', worth: 0, minor: 0, unread: 0 },
+      ] },
+    })
+    const days = all('.op-history-day')
+    expect(document.querySelector('.op-history-title')?.textContent).toBe('往期哨报共 3 天')
+    expect(days.map(day => day.querySelector('.op-history-head')?.textContent)).toEqual([
+      '今天 · 11月25日 · 周三7 条值得看 · 6 条小更新3 条未读', '11月24日 · 周二1 条值得看 · 1 条小更新', '11月21日 · 周六没有新消息',
+    ])
+    expect(days.map(day => day.querySelector('.op-search-snippet')?.textContent ?? null)).toEqual(['今天的主线是从内测走向全量。', '小豆开始收费。', null])
+    expect(days.map(day => day.getAttribute('aria-current'))).toEqual([null, 'page', null])
+    await click(days[0]!)
+    expect(context.navigate).toHaveBeenLastCalledWith({ page: 'today' })
+    await click(days[2]!)
+    expect(context.navigate).toHaveBeenLastCalledWith({ page: 'today', date: '2026-11-21' })
+  })
+
+  it('offers no step back when there is no earlier brief', async () => {
     await show(view([finding('f1', 'p1')]))
-    expect(document.querySelector<HTMLButtonElement>('.op-day-nav button')!.disabled).toBe(true)
+    expect(all('.op-day-nav button').map(button => button.textContent)).toEqual(['全部已读'])
   })
 
   it('filters by track with the counts in the pills', async () => {
@@ -482,7 +506,7 @@ describe('the rest of the day', () => {
     expect(document.querySelector('.op-gist')).toBeNull()
     expect(document.querySelector('.op-filter')).toBeNull()
     expect(document.querySelector('.op-quiet')).toBeNull()
-    expect(all('.op-day-nav button').map(button => button.textContent)).toEqual(['‹ 昨天'])
+    expect(all('.op-day-nav button').map(button => button.textContent)).toEqual([])
     expect(text()).not.toContain('今天没动静')
     expect(meta()).toBe('08:12 跑完 · 6 个产品')
   })
@@ -550,21 +574,21 @@ describe('the rest of the day', () => {
   })
 
   it('says when the first brief will arrive when there is none yet', async () => {
-    await show({ brief: null, findings: [], products: [], sources: [], changed: {}, prevDate: null, notes: {}, recaps: [] })
+    await show({ brief: null, findings: [], products: [], sources: [], changed: {}, prevDate: null, notes: {}, recaps: [], nextDate: null })
     expect(text()).toContain('还没有哨报：前哨每天 08:00 跑完后会出现在这里')
     expect(all('.op-card')).toHaveLength(0)
     expect(title()).toBe('11月25日 · 周三')
-    // The way to earlier days stays.
-    expect(document.querySelector<HTMLButtonElement>('.op-day-nav button')!.textContent).toBe('‹ 昨天')
+    // No earlier brief: no step back.
+    expect(all('.op-day-nav button')).toEqual([])
     unmount()
     // Without the time, it leaves the time out.
-    await show({ brief: null, findings: [], products: [], sources: [], changed: {}, prevDate: '2026-11-24', notes: {}, recaps: [] }, { state: undefined })
+    await show({ brief: null, findings: [], products: [], sources: [], changed: {}, prevDate: '2026-11-24', notes: {}, recaps: [], nextDate: null }, { state: undefined })
     expect(text()).toContain('还没有哨报：前哨每天跑完后会出现在这里')
-    expect(document.querySelector<HTMLButtonElement>('.op-day-nav button')!.disabled).toBe(false)
+    expect(document.querySelector<HTMLButtonElement>('.op-day-nav button')!.textContent).toBe('‹ 11月24日 周二') // the way to earlier days stays
   })
 
   it('says an earlier day has no brief', async () => {
-    await show({ brief: null, findings: [], products: [], sources: [], changed: {}, prevDate: null, notes: {}, recaps: [] }, { route: { page: 'today', date: '2026-11-20' } })
+    await show({ brief: null, findings: [], products: [], sources: [], changed: {}, prevDate: null, notes: {}, recaps: [], nextDate: null }, { route: { page: 'today', date: '2026-11-20' } })
     expect(title()).toBe('11月20日 · 周五')
     expect(text()).toContain('这一天没有哨报')
     expect(text()).not.toContain('还没有哨报')

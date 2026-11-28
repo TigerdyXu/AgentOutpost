@@ -452,6 +452,15 @@ export class Repo {
     return row ? String(row.date) : null
   }
 
+  /** The earliest later day with a brief, or null. */
+  nextBriefDate(date: string): string | null {
+    const row = this.db.prepare('SELECT date FROM briefs WHERE date > ? ORDER BY date LIMIT 1').get(date)
+    return row ? String(row.date) : null
+  }
+
+  /** Every brief, newest first. */
+  listBriefs(): Brief[] { return this.select(BRIEF, 'ORDER BY date DESC') }
+
   /** Saves the brief as given, replacing any earlier one for its date. */
   putBrief(b: Brief): void { this.insert(BRIEF, b, {}, 'INSERT OR REPLACE') }
 

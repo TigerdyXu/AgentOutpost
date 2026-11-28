@@ -6,7 +6,7 @@
  * A card that has been in the viewport and then leaves it counts as read (it fades); the panel then reads the state again,
  * so the middle column's 「n 条新」 and the sidebar count follow. Nothing is marked on rendering.
  */
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Brief, Finding, Id, Product, Source, Track } from '../../core/types.ts'
 import { call, describeError, usePoll } from '../api.ts'
 import type { T } from '../locales.ts'
@@ -23,11 +23,47 @@ import { counted, labelOf, told } from '../words.ts'
 /** How often an open page reads the brief again (a late finding, a brief written while it is open). */
 const POLL_MS = 5000
 
-/** 「11月25日 · 周二」 for the local day `YYYY-MM-DD`. */
-function dayTitle(t: T, day: string): string {
+/** 「11月25日 · 周二」 for the local day `YYYY-MM-DD` (`key`: the format, 「11月25日 周二」 for a button). */
+function dayTitle(t: T, day: string, key: 'today.date' | 'today.shortDate' = 'today.date'): string {
   const [year = 0, month = 1, date = 1] = day.split('-').map(Number)
   const weekday = new Date(year, month - 1, date).getDay() as 0 | 1 | 2 | 3 | 4 | 5 | 6
-  return t('today.date', { month, day: date, weekday: t(`weekday.${weekday}`) })
+  return t(key, { month, day: date, weekday: t(`weekday.${weekday}`) })
+}
+
+/** The history is read again every 15 s: its unread counts follow the reading of the day shown. */
+const HISTORY_POLL_MS = 15_000
+
+/**
+ * 「往期哨报」 (M3.5): every day with a brief, newest first, under the day shown: its date, its summary line, how many
+ * findings worth a look and minor updates it shows, and how many are unread. Choosing one opens that day; the day shown
+ * is marked.
+ */
+function BriefHistory({ current }: { current: string | undefined }): ReactNode {
+  const { t, navigate, state } = useShell()
+  const { data } = usePoll(() => call('GET briefs'), [], HISTORY_POLL_MS)
+  const ids = useId()
+  if (!data || data.days.length === 0) return null
+  const today = state?.todayDate
+  return <section className="op-history" aria-labelledby={`${ids}-title`}>
+    <h2 className="op-history-title" id={`${ids}-title`}>{t('today.history')}<span className="op-search-count">{counted(t, 'today.historyDays', { count: data.days.length })}</span></h2>
+    <ul className="op-history-list">
+      {data.days.map(day => {
+        const stats = day.worth + day.minor === 0 ? t('today.dayNone')
+          : [day.worth > 0 && counted(t, 'today.dayWorth', { count: day.worth }), day.minor > 0 && counted(t, 'today.dayMinor', { count: day.minor })].filter(Boolean).join(' · ')
+        return <li key={day.date}>
+          <button type="button" className="op-history-day" aria-current={day.date === current ? 'page' : undefined}
+            onClick={() => { navigate(day.date === today ? { page: 'today' } : { page: 'today', date: day.date }) }}>
+            <span className="op-history-head">
+              <b>{day.date === today ? `${t('today.todayTag')} · ${dayTitle(t, day.date)}` : dayTitle(t, day.date)}</b>
+              <span className="op-search-meta">{stats}</span>
+              {day.unread > 0 && <span className="op-history-unread">{t('today.dayUnread', { count: day.unread })}</span>}
+            </span>
+            {day.gist && day.worth + day.minor > 0 && <span className="op-search-snippet">{told(t, day.gist)}</span>}
+          </button>
+        </li>
+      })}
+    </ul>
+  </section>
 }
 
 /**
@@ -102,7 +138,9 @@ export function Today(): ReactNode {
     </div>
   }
 
-  const { brief, prevDate } = view
+  const { brief, prevDate, nextDate } = view
+  // Forward from a past day: the next day with a brief, or today's page when the next one is today's (or none is later).
+  const forward = past ? (nextDate !== null && nextDate !== state?.todayDate ? { page: 'today' as const, date: nextDate } : { page: 'today' as const }) : null
   const heading = brief?.date ?? date ?? state?.todayDate
   const present = (ids: Id[]) => ids.flatMap(id => index.findings.get(id) ?? [])
   const main = brief ? present(brief.findingIds) : []
@@ -164,9 +202,10 @@ export function Today(): ReactNode {
         {metaParts.length > 0 && <p className="op-day-meta">{metaParts.join(' · ')}</p>}
       </div>
       <div className="op-day-nav">
-        {past && <button type="button" className="op-button" data-size="small" onClick={() => { navigate({ page: 'today' }) }}>{t('today.back')}</button>}
-        <button type="button" className="op-button" data-size="small" disabled={prevDate === null}
-          onClick={() => { if (prevDate !== null) navigate({ page: 'today', date: prevDate }) }}>{t('today.prev')}</button>
+        {prevDate !== null && <button type="button" className="op-button" data-size="small"
+          onClick={() => { navigate({ page: 'today', date: prevDate }) }}>{t('today.prevDay', { day: dayTitle(t, prevDate, 'today.shortDate') })}</button>}
+        {forward && <button type="button" className="op-button" data-size="small" onClick={() => { navigate(forward) }}>
+          {forward.date ? t('today.nextDay', { day: dayTitle(t, forward.date, 'today.shortDate') }) : t('today.back')}</button>}
         {!noNews && <button type="button" className="op-button" data-size="small" disabled={allRead || readingAll} onClick={() => { void readAll() }}>{t('today.readAll')}</button>}
       </div>
     </header>
@@ -198,5 +237,6 @@ export function Today(): ReactNode {
       <span>{t('today.quiet')}</span>
       {quiet.map(item => <span key={item.id} className="op-quiet-item"><ProductIcon product={item} size={18} /><span>{item.name}</span></span>)}
     </p>}
+    <BriefHistory current={brief?.date ?? date ?? state?.todayDate} />
   </div>
 }

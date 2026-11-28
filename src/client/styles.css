@@ -2935,6 +2935,7 @@ button.op-run-open {
 
   .op-row:hover,
   .op-search-hit:hover,
+  .op-history-day:not([aria-current="page"]):hover,
   .op-nav-toggle:hover {
     background: var(--dsw-alias-interactive-bg-hover);
   }
@@ -3021,6 +3022,7 @@ button.op-run-open {
 
 .op-row:focus-visible,
 .op-search-hit:focus-visible,
+.op-history-day:focus-visible,
 .op-group-head:focus-visible,
 .op-group-more:focus-visible,
 .op-new-track:focus-visible,
@@ -3806,4 +3808,71 @@ button.op-run-open:focus-visible {
 
 .op-recaps-out .op-link {
   font-size: inherit;
+}
+
+/* ---- M3.5: 往期哨报, every day's brief under the day shown ---- */
+
+.op-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 28px;
+}
+
+.op-history-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.op-history-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-bg-layer-1);
+  overflow: hidden;
+}
+
+.op-history-list > li + li {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.op-history-day {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: max(15px, var(--dsh-content-font-size));
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The day shown: light blue, as the middle column marks the page open. */
+.op-history-day[aria-current="page"] {
+  background: var(--dsw-alias-state-business-tertiary);
+}
+
+.op-history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.op-history-unread {
+  color: var(--dsw-alias-link);
+  font-size: 13px;
+  font-weight: 600;
 }
