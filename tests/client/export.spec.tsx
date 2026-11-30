@@ -21,6 +21,7 @@ function page(): HTMLElement {
     <ul><li><button class="op-search-hit" data-x="1"><span class="op-search-head">命中</span></button></li></ul>
     <p class="op-topic-with"><button class="op-link" data-export="keep">Muse</button></p>
     <form><textarea>草稿</textarea></form>
+    <span class="op-tsection-hint" data-export="omit">点格子跳到对应产品的那张卡</span>
     <p role="alert">出错了</p>`
   document.body.append(root)
   return root
@@ -34,6 +35,7 @@ describe('the copy', () => {
     expect(copy.textContent).not.toContain('追问')
     expect(copy.textContent).not.toContain('草稿')
     expect(copy.textContent).not.toContain('出错了')
+    expect(copy.textContent).not.toContain('点格子') // a hint for using the page
     expect(copy.querySelector('div.op-search-hit[data-x="1"] .op-search-head')?.textContent).toBe('命中')
     expect(copy.querySelector('span.op-link')?.textContent).toBe('Muse')
     expect([...copy.querySelectorAll('[role="tab"]')].map(tab => [tab.tagName, tab.textContent])).toEqual([['SPAN', '档案']]) // the tab shown, as a label

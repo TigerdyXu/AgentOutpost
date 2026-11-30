@@ -408,7 +408,7 @@ function MatrixSection({ view, titleId }: { view: TrackOverview; titleId: string
   return <section className="op-tsection" aria-labelledby={titleId}>
     <div className="op-tsection-head">
       <h2 className="op-zone-title" id={titleId}>{t('track.matrix.title')}</h2>
-      <span className="op-tsection-hint">{t('track.matrix.hint')}</span>
+      <span className="op-tsection-hint" data-export="omit">{t('track.matrix.hint')}</span>
       {products.length > 0 && <div className="op-tsection-actions">
         <button type="button" className="op-link" onClick={() => { void save() }}>{t('track.matrix.export')}</button>
       </div>}
