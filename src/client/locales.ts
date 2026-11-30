@@ -573,6 +573,16 @@ const OWN = {
   'note.placeholder.finding': ['对这条的看法，或者要跟进的事', 'What you make of this, or what to follow up'],
   'search.inNote': ['我的笔记', 'My note'],
 
+  // M3.6: a page as one standalone HTML file.
+  'export.button': ['导出 HTML', 'Export HTML'],
+  'export.busy': ['导出中…', 'Exporting…'],
+  'export.hint': ['把这一页现在显示的样子存成一个 HTML 文件，不联网也能打开；展开了的卡片会带上全文', 'Save this page, as it shows now, as one HTML file that opens anywhere, offline; expanded cards keep their full text'],
+  'export.saved': ['已存到「下载」：{file}', 'Saved to Downloads: {file}'],
+  'export.failed': ['没导出：{reason}', 'Not exported: {reason}'],
+  'export.head': ['{panel} · {name} · 导出于 {when}', '{panel} · {name} · exported {when}'],
+  'export.lang': ['zh-CN', 'en'],
+  'export.recapName': ['{track} 周回顾 {week}', '{track} weekly recap {week}'],
+
   // M3.4: a track's weekly recap.
   'recap.button': ['周回顾', 'Weekly recap'],
   'recap.title': ['{track} · 周回顾', '{track} · weekly recap'],

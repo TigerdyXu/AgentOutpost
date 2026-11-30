@@ -18,6 +18,7 @@ import { yuan } from '../shell/MiddleColumn.tsx'
 import { duration, localDay } from '../time.ts'
 import { ProductIcon } from '../ui/ProductIcon.tsx'
 import { counted, told } from '../words.ts'
+import { ExportButton } from '../ui/ExportButton.tsx'
 
 const POLL_MS = 5000
 const BUSY_MS = 2000
@@ -195,6 +196,7 @@ export function Runs(): ReactNode {
     <header className="op-runs-head">
       <h1 className="op-page-title">{t('nav.runs')}</h1>
       {runs && runs.length > 0 && <p className="op-day-meta">{counted(t, 'runs.meta', { count: runs.length })}</p>}
+      {runs && runs.length > 0 && <span className="op-runs-export"><ExportButton name={t('nav.runs')} /></span>}
     </header>
     {!runs && error && <p className="op-day-problem" role="status">{describeError(t, error)}</p>}
     {runs?.length === 0 && <p className="op-day-empty">{t('runs.empty')}</p>}

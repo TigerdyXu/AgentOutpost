@@ -13,6 +13,7 @@ import { shortDay } from '../time.ts'
 import { SourceChip } from '../ui/SourceChip.tsx'
 import { counted, told } from '../words.ts'
 import { RichText } from './product/richText.tsx'
+import { ExportButton } from '../ui/ExportButton.tsx'
 
 /** How often the page reads the topic again: quickly while a round runs (its cards appear when it is over). */
 const BUSY_POLL_MS = 3000
@@ -80,10 +81,11 @@ function TopicPage({ view, reload }: { view: TopicView; reload: () => Promise<vo
         <p className="op-thead-meta">{meta.map((part, i) => <span key={i} className="op-keep">{i > 0 ? ` · ${part}` : part}</span>)}</p>
         <p className="op-topic-with">
           <span>{t('topic.with')}</span>
-          {products.map(p => <button key={p.id} type="button" className="op-link" onClick={() => { navigate({ page: 'product', productId: p.id, tab: 'topics' }) }}>{p.name}</button>)}
+          {products.map(p => <button key={p.id} type="button" className="op-link" data-export="keep" onClick={() => { navigate({ page: 'product', productId: p.id, tab: 'topics' }) }}>{p.name}</button>)}
         </p>
       </div>
       <div className="op-phead-actions">
+        <ExportButton name={topic.question} />
         <button type="button" className="op-button" disabled={busy || row.researching} onClick={() => { void switchCadence() }}>
           {t(topic.cadence === 'weekly' ? 'topic.makeOnce' : 'topic.makeWeekly')}</button>
         <button type="button" className="op-button" data-variant="primary" disabled={busy || row.researching} aria-busy={row.researching || undefined}

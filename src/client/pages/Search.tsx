@@ -12,6 +12,7 @@ import { useShell } from '../shell/context.ts'
 import type { Route } from '../shell/route.ts'
 import { Tag } from '../ui/Tag.tsx'
 import { counted, labelOf } from '../words.ts'
+import { ExportButton } from '../ui/ExportButton.tsx'
 
 /** Results do not change unless Outpost writes something; they are read again now and then while the page is open. */
 const SEARCH_POLL_MS = 60_000
@@ -59,7 +60,10 @@ export function Search(): ReactNode {
   const total = current ? current.products.length + current.tracks.length + current.cards.length + current.findings.length + current.topics.length : 0
   const more = current ? Object.values(current.more).reduce((sum, n) => sum + n, 0) : 0
   return <div className="op-page op-search">
-    <h1 className="op-page-title">{q ? t('search.title', { q }) : t('search.titleEmpty')}</h1>
+    <header className="op-thead">
+      <div className="op-thead-titles"><h1 className="op-page-title">{q ? t('search.title', { q }) : t('search.titleEmpty')}</h1></div>
+      {current && <div className="op-phead-actions"><ExportButton name={t('search.title', { q })} /></div>}
+    </header>
     {!q && <p className="op-search-note">{t('search.empty')}</p>}
     {q && error && <p className="op-day-problem" role="alert">{describeError(t, error)}</p>}
     {q && !current && !error && <p className="op-search-note" role="status">{t('search.searching')}</p>}

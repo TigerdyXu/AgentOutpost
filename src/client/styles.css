@@ -3876,3 +3876,20 @@ button.op-run-open:focus-visible {
   font-size: 13px;
   font-weight: 600;
 }
+
+/* ---- M3.6: 导出 HTML ---- */
+
+.op-export {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.op-export-note {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+}
+
+.op-runs-export {
+  margin-left: auto;
+}

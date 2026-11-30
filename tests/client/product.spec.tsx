@@ -124,7 +124,7 @@ describe('the header', () => {
     // The company, the day the baseline was written, and the newest card's time (today, so the day is not repeated).
     expect(document.querySelector('.op-phead-meta')?.textContent).toBe('字节跳动 · 11-18 建档 · 今天 08:00 更新')
     expect(document.querySelector('.op-phead .op-icon')?.textContent).toBe('豆')
-    expect(all('.op-phead-actions button').map(button => button.textContent)).toEqual(['全部展开', '⋯', '立即更新'])
+    expect(all('.op-phead-actions button').map(button => button.textContent)).toEqual(['导出 HTML', '全部展开', '⋯', '立即更新'])
   })
 
   it('names a paused product, and one still being built', async () => {

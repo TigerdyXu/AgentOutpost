@@ -165,11 +165,25 @@ export function describeWeek(track: Track, recap: RecapView): string {
   return [head, ...sections.map(lines => lines.join('\n'))].join('\n\n')
 }
 
-/** The model's answer as the paragraph: quotes and a leading 「总结：」 removed, lines joined; null when empty or too long. */
+/**
+ * The model's answer as the paragraph: quotes, list marks and a leading 「总结：」 removed, lines joined. One longer than
+ * `RECAP_GIST_MAX` keeps its whole sentences up to the limit (a model often writes a little more than asked; the first
+ * real recap's was thrown away for it); null when nothing is left, or its first sentence alone is too long.
+ */
 export function parseRecapGist(text: string): string | null {
   const edges = /^[\s"'“”「」『』]+|[\s"'“”「」『』]+$/gu
-  const gist = text.replace(edges, '').replace(/^(?:上周回顾|总结|回顾)[:：]\s*/u, '').replace(edges, '').replace(/\s*[\r\n]+\s*/g, '').trim()
-  return gist && [...gist].length <= RECAP_GIST_MAX ? gist : null
+  const gist = text.replace(edges, '').replace(/^(?:上周回顾|总结|回顾)[:：]\s*/u, '').replace(edges, '')
+    .replace(/^\s*(?:[-*•]|\d+[.、])\s*/gmu, '').replace(/\s*[\r\n]+\s*/g, '').trim()
+  if (!gist) return null
+  if ([...gist].length <= RECAP_GIST_MAX) return gist
+  let kept = ''
+  for (const sentence of gist.match(/[^。！？!?；;]+[。！？!?；;]?/gu) ?? []) {
+    if ([...kept + sentence].length > RECAP_GIST_MAX) break
+    kept += sentence
+  }
+  // A cut ending on 「；」 reads as unfinished: it ends with a full stop instead.
+  kept = kept.replace(/[；;]$/u, '。')
+  return kept ? kept : null
 }
 
 export interface RecapDeps {

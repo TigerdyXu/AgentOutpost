@@ -19,6 +19,7 @@ import { ProductMenu, type ProductChange, type ProductTracks, type TrackChange }
 import { citations, SourcesTab } from './product/SourcesTab.tsx'
 import { TopicsTab } from './product/TopicsTab.tsx'
 import { told } from '../words.ts'
+import { ExportButton } from '../ui/ExportButton.tsx'
 
 /** How often the profile is read, and how often while something works on it; and how often a run is asked about. */
 const POLL_MS = 5000
@@ -179,6 +180,7 @@ function ProductPage({ route }: { route: ProductRoute }): ReactNode {
         {meta && <p className="op-phead-meta">{meta}</p>}
       </div>
       {view && <div className="op-phead-actions">
+        <ExportButton name={view.product.name} />
         {tab === 'dossier' && openable.length > 0 && <button type="button" className="op-button" data-size="small"
           onClick={() => { setExpanded(allOpen ? new Set() : new Set(openable)) }}>{t(allOpen ? 'product.collapseAll' : 'product.expandAll')}</button>}
         <ProductMenu product={view.product} onChange={change} tracks={tracks} onTracks={changeTracks} onDelete={remove} />

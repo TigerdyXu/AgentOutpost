@@ -20,6 +20,7 @@ import { ProductIcon } from '../ui/ProductIcon.tsx'
 import { TopicList } from '../ui/TopicList.tsx'
 import { Tag } from '../ui/Tag.tsx'
 import { labelOf, told } from '../words.ts'
+import { ExportButton } from '../ui/ExportButton.tsx'
 
 /** How often the page reads the track again: quickly while the map is drawn, slowly otherwise (a dossier may change). */
 const DRAWING_POLL_MS = 2000
@@ -108,6 +109,7 @@ function TrackPage({ view, reload }: { view: TrackOverview; reload: () => Promis
         <WeeklyLine view={view} reload={reload} />
       </div>
       <div className="op-phead-actions">
+        <ExportButton name={track.name} />
         <button type="button" className="op-button" onClick={() => { navigate({ page: 'recap', trackId: track.id }) }}>{t('recap.button')}</button>
         <button type="button" className="op-button" onClick={() => { navigate({ page: 'editTrack', trackId: track.id }) }}>{t('track.page.settings')}</button>
       </div>

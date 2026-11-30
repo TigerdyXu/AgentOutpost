@@ -133,7 +133,11 @@ describe('describeWeek and parseRecapGist', () => {
   it('keeps one paragraph of at most RECAP_GIST_MAX characters', () => {
     expect(parseRecapGist('「上周回顾：小豆开始收费。\n\nMuse 扩到英国。」')).toBe('小豆开始收费。Muse 扩到英国。')
     expect(parseRecapGist('   ')).toBeNull()
-    expect(parseRecapGist('长'.repeat(RECAP_GIST_MAX + 1))).toBeNull()
+    expect(parseRecapGist('长'.repeat(RECAP_GIST_MAX + 1))).toBeNull() // one sentence too long: nothing to keep
+    // Too long, in sentences: the whole ones that fit are kept, a cut on 「；」 ends with a full stop.
+    const long = `${'甲'.repeat(60)}。${'乙'.repeat(60)}；${'丙'.repeat(60)}。`
+    expect(parseRecapGist(long)).toBe(`${'甲'.repeat(60)}。${'乙'.repeat(60)}。`)
+    expect(parseRecapGist('- 小豆开始收费。\n- Muse 扩到英国。')).toBe('小豆开始收费。Muse 扩到英国。')
   })
 })
 

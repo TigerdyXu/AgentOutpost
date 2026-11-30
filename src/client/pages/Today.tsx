@@ -19,6 +19,7 @@ import { ChevronIcon } from '../ui/icons.tsx'
 import { ProductIcon } from '../ui/ProductIcon.tsx'
 import { Tag } from '../ui/Tag.tsx'
 import { counted, labelOf, told } from '../words.ts'
+import { ExportButton } from '../ui/ExportButton.tsx'
 
 /** How often an open page reads the brief again (a late finding, a brief written while it is open). */
 const POLL_MS = 5000
@@ -202,6 +203,7 @@ export function Today(): ReactNode {
         {metaParts.length > 0 && <p className="op-day-meta">{metaParts.join(' · ')}</p>}
       </div>
       <div className="op-day-nav">
+        {heading && <ExportButton name={dayTitle(t, heading)} />}
         {prevDate !== null && <button type="button" className="op-button" data-size="small"
           onClick={() => { navigate({ page: 'today', date: prevDate }) }}>{t('today.prevDay', { day: dayTitle(t, prevDate, 'today.shortDate') })}</button>}
         {forward && <button type="button" className="op-button" data-size="small" onClick={() => { navigate(forward) }}>
@@ -212,7 +214,7 @@ export function Today(): ReactNode {
     {problem && <p className="op-day-problem" role="alert">{problem}</p>}
     {/* 「上周回顾已出」 (M3.4): on the day a recap's paragraph was written, quiet day or not. */}
     {view && view.recaps.length > 0 && <p className="op-recaps-out">{t('today.recaps')}{view.recaps.map((r, i) => <span key={r.trackId}>{i > 0 && t('today.list')}
-      <button type="button" className="op-link" onClick={() => { navigate({ page: 'recap', trackId: r.trackId, week: r.week }) }}>{r.track}</button></span>)}</p>}
+      <button type="button" className="op-link" data-export="keep" onClick={() => { navigate({ page: 'recap', trackId: r.trackId, week: r.week }) }}>{r.track}</button></span>)}</p>}
 
     {!brief && <p className="op-day-empty">{past ? t('today.noBriefThatDay') : state ? t('today.noBrief', { time: state.runTime }) : t('today.noBriefAnyTime')}</p>}
     {brief && noNews && <p className="op-day-empty">{t('today.noNews')}</p>}

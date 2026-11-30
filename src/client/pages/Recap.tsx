@@ -10,6 +10,7 @@ import { useShell } from '../shell/context.ts'
 import type { Route } from '../shell/route.ts'
 import { Tag } from '../ui/Tag.tsx'
 import { counted, labelOf } from '../words.ts'
+import { ExportButton } from '../ui/ExportButton.tsx'
 
 /** A recap changes only when Outpost writes something: read again now and then while it is open. */
 const RECAP_POLL_MS = 60_000
@@ -54,6 +55,7 @@ export function Recap(): ReactNode {
         <p className="op-recap-range">{t('recap.range', { start: view.week.slice(5), end: view.end.slice(5) })}{!view.complete && <span className="op-recap-open">{t('recap.open')}</span>}</p>
       </div>
       <div className="op-recap-nav">
+        <ExportButton name={t('export.recapName', { track: view.track.name, week: view.week.slice(5) })} />
         <button type="button" className="op-button" data-size="small" disabled={!view.prev} onClick={() => { go(view.prev) }}>{t('recap.prev')}</button>
         <button type="button" className="op-button" data-size="small" disabled={!view.next} onClick={() => { go(view.next) }}>{t('recap.next')}</button>
       </div>
