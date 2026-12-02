@@ -154,7 +154,10 @@ function RunItem({ run, now, trackName, product, redone, reload }: {
     <span className="op-run-status" data-status={shown}>{t(`runs.status.${shown}`)}</span>
     <span className="op-run-figures">
       <span className="op-run-time">{took}</span>
-      <span className="op-run-cost" title={run.usage.searches ? counted(t, 'runs.searches', { count: run.usage.searches }) : undefined}>
+      <span className="op-run-cost" title={[
+        run.usage.searches ? counted(t, 'runs.searches', { count: run.usage.searches }) : '',
+        run.usage.apiSearches ? counted(t, 'runs.apiSearches', { count: run.usage.apiSearches }) : '',
+      ].filter(Boolean).join('\n') || undefined}>
         {run.costYuan > 0 ? costText(t, run.costYuan) : t('runs.none')}
       </span>
     </span>

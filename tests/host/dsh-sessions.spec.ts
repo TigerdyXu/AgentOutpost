@@ -275,6 +275,24 @@ describe('DshSessionDriver.run', () => {
     expect(await p).toEqual({ reason: 'completed', usage: { inputTokens: 100, outputTokens: 20, cacheReadTokens: 0, searches: 2 } })
   })
 
+  it('counts the Search API searches of its turn: each distinct query of a web search that succeeded, unannounced (M3.7)', async () => {
+    const p = driver.run(specOf(), signal)
+    await host.started('outpost-daily-p1')
+    const call = (callId: string, queries: unknown) => host.event('outpost-daily-p1', 'tool/call', { turn: 1, step: 1, callId, name: 'web_search', arguments: JSON.stringify({ queries }) })
+    const result = (callId: string, isError = false) => host.event('outpost-daily-p1', 'tool/result', { turn: 1, step: 1, message: { role: 'tool', toolCallId: callId, isError, content: [] } })
+    call('c1', ['小豆 定价', '小豆 定价', '  ', '小豆 会员']) // two distinct queries
+    result('c1')
+    call('c2', ['失败的'])
+    result('c2', true) // failed: no search billed
+    call('c3', ['旧路线'])
+    host.search('outpost-daily-p1') // announced: a legacy search, not a Search API one
+    result('c3')
+    host.event('outpost-daily-p1', 'tool/call', { turn: 1, step: 1, callId: 'c4', name: 'web_fetch', arguments: '{"url":"https://x"}' })
+    result('c4') // not a search
+    host.turnEnd('outpost-daily-p1', { kind: 'completed' })
+    expect(await p).toEqual({ reason: 'completed', usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, searches: 1, apiSearches: 2 } })
+  })
+
   it('waits for the turn that takes its message, not one that was already running', async () => {
     const first = driver.run(specOf(), signal)
     await host.started('outpost-daily-p1')
@@ -684,6 +702,10 @@ describe('DshSessionDriver.onChatUsage', () => {
       ['outpost-followup-1', { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, searches: 1 }],
       ['outpost-followup-1', { inputTokens: 7, outputTokens: 3, cacheReadTokens: 0 }],
     ])
+    // A Search API search of the chat (M3.7): reported once its call succeeded.
+    host.event('outpost-followup-1', 'tool/call', { turn: 5, step: 2, callId: 'k1', name: 'web_search', arguments: '{"queries":["团队版价格"]}' })
+    host.event('outpost-followup-1', 'tool/result', { turn: 5, step: 2, message: { role: 'tool', toolCallId: 'k1', content: [] } })
+    expect(seen.at(-1)).toEqual(['outpost-followup-1', { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, apiSearches: 1 }])
   })
 
   it('reports nothing of research sessions (their runs count their own) or of sessions that are not Outpost\'s', async () => {

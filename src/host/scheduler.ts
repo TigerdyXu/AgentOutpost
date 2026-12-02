@@ -32,6 +32,7 @@ import type { Repo } from '../store/repo.ts'
 import { CHECK_NOT_DONE } from './jobs/daily.ts'
 import { budgetRefusal, STOPPED_ERROR } from './jobs/runner.ts'
 import type { Clock } from './ports.ts'
+import { rest, restingOn, restsOn } from './jobs/rest.ts'
 
 /** Settings key: the local date (`YYYY-MM-DD`) of the last day whose run finished. */
 export const LAST_COMPLETED = 'lastCompletedDailyDate'
@@ -345,6 +346,14 @@ export class Scheduler {
       for (const product of repo.productsOfTrack(track.id)) if (!products.has(product.id)) products.set(product.id, product)
     }
     const all = [...products.values()]
+    // Quiet products rest every other day (M3.7): their day is recorded as done, with why.
+    if (restingOn(repo)) {
+      for (const p of all) {
+        if (p.status === 'tracking' && !this.standing(date, p.id).finished && this.standing(date, p.id).failures === 0 && restsOn(repo, p.id, date)) {
+          rest(repo, p.id, date, this.deps.clock.now())
+        }
+      }
+    }
     const toRun = all.filter(p => p.status === 'tracking').map(p => p.id).filter(id => {
       const { finished, failures } = this.standing(date, id)
       return !finished && failures < MAX_DAILY_FAILURES

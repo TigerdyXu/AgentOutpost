@@ -13,6 +13,7 @@ import { openDb, type Db } from '../../src/store/db.ts'
 import { Repo } from '../../src/store/repo.ts'
 import { flush, gate, usage } from '../fixtures/fake-driver.ts'
 import { local, manualClock } from '../fixtures/manual-clock.ts'
+import { QUIET_REST_OFF, REST_NOTE } from '../../src/host/jobs/rest.ts'
 
 const DAY = '2026-11-25'
 const trackedCount = 3
@@ -444,6 +445,23 @@ describe('Scheduler: the day', () => {
     // The maps are drawn from the dossiers as the day left them: after the brief, before old sessions are archived (M2.1).
     // Then the weekly suggestions of the tracks due for them (M2.2).
     expect(events.slice(events.indexOf(`brief ${DAY}`))).toEqual([`brief ${DAY}`, `maps ${DAY}`, `weekly ${DAY}`, `topics ${DAY}`, `recaps ${DAY}`, 'archive'])
+  })
+
+  it('lets a quiet product rest every other day, and says so in the brief; not when the user turned it off (M3.7)', async () => {
+    // p1: profiled long ago, ran yesterday, no major or notable news since: it rests today.
+    repo.addCardVersion({ productId: 'p1', dimension: 'positioning', version: 2, summary: '编辑器', bullets: ['基于 VS Code'], body: '编辑器[1]', sourceIds: [], inferenceSpans: [], addedSpans: [], changeNote: '改', findingIds: [], createdAt: '2026-11-01T00:00:00.000Z' })
+    seedRun('p1', 'done', null, '2026-11-24')
+    await scheduler.runDay(DAY)
+    expect(dailyIds()).toEqual(['p2', 'p3'])
+    expect(repo.runsOfDate(DAY, 'daily').filter(r => r.productId === 'p1')).toMatchObject([{ status: 'skipped', error: REST_NOTE }])
+    expect(repo.getBrief(DAY)!.skipped).toEqual([{ productId: 'p1', reason: REST_NOTE }])
+    expect(repo.getSetting(LAST_COMPLETED)).toBe(DAY)
+    // Turned off: the next quiet day it runs like the others.
+    repo.setSetting(QUIET_REST_OFF, true)
+    seedRun('p1', 'done', null, '2026-11-25')
+    calls.runDailyProduct.length = 0
+    await scheduler.runDay('2026-11-26')
+    expect(dailyIds()).toContain('p1')
   })
 
   it('leaves the day complete when the maps cannot be drawn, and says so in the log (M2.1)', async () => {

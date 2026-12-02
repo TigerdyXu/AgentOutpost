@@ -129,3 +129,11 @@ describe('pricesFor', () => {
     expect(costOf(usage(1_000_000, 1_000_000, 1_000_000), pricesFor('local', prices))).toBe(0)
   })
 })
+
+it('adds ¥0.005 for each Search API search, whatever the model and the hour (M3.7)', async () => {
+  const { costOf, SEARCH_API_YUAN } = await import('../../src/core/cost.ts')
+  expect(SEARCH_API_YUAN).toBe(0.005)
+  const free = { inputPerMTok: 0, outputPerMTok: 0, cacheReadPerMTok: 0 }
+  expect(costOf({ inputTokens: 1000, outputTokens: 100, cacheReadTokens: 0, apiSearches: 400 }, free)).toBe(2)
+  expect(costOf({ inputTokens: 1_000_000, outputTokens: 0, cacheReadTokens: 0, apiSearches: 2 }, { inputPerMTok: 1, outputPerMTok: 4, cacheReadPerMTok: 0.02 })).toBe(1.01)
+})

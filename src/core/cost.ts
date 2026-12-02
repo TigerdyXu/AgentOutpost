@@ -21,14 +21,22 @@ export function pricesFor(billing: Billing, table: PriceTable): PriceTable {
 export const SEARCH_TOKENS = { inputTokens: 8000, outputTokens: 800 } as const
 
 /**
+ * What one search through DeepSeek's Search API costs, in yuan (M3.7): ¥5 per 1,000 successful requests (DeepSeek's
+ * price as of 2026-12, billed per request, whatever the model of the session and the hour). DSH uses it for web searches
+ * when 「网络搜索和抓取」 is set to the Search API.
+ */
+export const SEARCH_API_YUAN = 0.005
+
+/**
  * Cost in yuan of one usage record, rounded to 4 decimals. `inputTokens` is the input that missed the cache; each search
- * adds `SEARCH_TOKENS` of uncached input and output.
+ * on the legacy route adds `SEARCH_TOKENS` of uncached input and output (at the model's prices); each Search API search
+ * adds `SEARCH_API_YUAN`, at any hour, even on a free model (DeepSeek bills it).
  */
 export function costOf(u: Usage, p: PriceTable): number {
   const searches = u.searches ?? 0
   const input = u.inputTokens + searches * SEARCH_TOKENS.inputTokens
   const output = u.outputTokens + searches * SEARCH_TOKENS.outputTokens
-  const yuan = (input * p.inputPerMTok + output * p.outputPerMTok + u.cacheReadTokens * p.cacheReadPerMTok) / 1_000_000
+  const yuan = (input * p.inputPerMTok + output * p.outputPerMTok + u.cacheReadTokens * p.cacheReadPerMTok) / 1_000_000 + (u.apiSearches ?? 0) * SEARCH_API_YUAN
   return Math.round(yuan * 10_000) / 10_000
 }
 

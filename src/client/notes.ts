@@ -10,5 +10,7 @@ export const PROMOTED = say('promoted')
 export const UNOPENED = say('unopened')
 /** `VERIFY_BUDGET_NOTE` (host/jobs/daily.ts): the product ran, but the budget did not allow checking what it found. */
 export const VERIFY_BUDGET = say('verifyBudget')
+/** `REST_NOTE` (host/jobs/rest.ts, M3.7): a quiet product resting that day. */
+export const RESTING = say('restDay')
 /** `STOPPED_ERROR` (host/jobs/runner.ts): the run failed only because Outpost was stopping, so it was cut short, not broken. */
 export const STOPPED = say('stopped')

@@ -109,6 +109,19 @@ describe('the browser fallback', () => {
     expect(text()).not.toContain('浏览器兜底已开启')
   })
 
+  it('says whether quiet products rest every other day, and switches it (M3.7)', async () => {
+    const api = stubApi({ 'POST quietRest': { ok: true } })
+    const { refresh } = await mount(<Settings />, { state: state({ browserAvailable: true }) })
+    const section = () => document.querySelectorAll('.op-browser')[2]!
+    expect(section().textContent).toContain('安静的产品隔天更新')
+    await click(section().querySelector('button')!)
+    expect(api.requests.filter(r => r.method === 'POST').map(r => [r.path, r.body])).toEqual([['quietRest', { on: false }]])
+    expect(refresh).toHaveBeenCalled()
+    unmount()
+    await mount(<Settings />, { state: state({ browserAvailable: true, quietRestOff: true }), t: tEn })
+    expect(section().textContent).toBe('Every product is updated every day: quiet products resting is turned off.Turn on')
+  })
+
   it('says whether other chats can look Outpost up, and switches it, in no warning colours (M3.1)', async () => {
     const api = stubApi({ 'POST lookup': { ok: true } })
     const { refresh } = await mount(<Settings />, { state: state({ browserAvailable: true }) })

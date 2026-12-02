@@ -10,7 +10,7 @@ import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'r
 import type { Brief, Finding, Id, Product, Source, Track } from '../../core/types.ts'
 import { call, describeError, usePoll } from '../api.ts'
 import type { T } from '../locales.ts'
-import { PROMOTED, VERIFY_BUDGET } from '../notes.ts'
+import { PROMOTED, RESTING, VERIFY_BUDGET } from '../notes.ts'
 import { useShell } from '../shell/context.ts'
 import { clockTime } from '../time.ts'
 import { FindingCard } from '../ui/FindingCard.tsx'
@@ -76,11 +76,13 @@ function skippedNotes(t: T, skipped: Brief['skipped'], productOf: (id: Id) => Pi
   const stopped = new Map<string, string[]>()
   const unchecked: string[] = []
   const failed: string[] = []
+  const resting: string[] = []
   for (const entry of skipped) {
     const product = productOf(entry.productId)
     if (product === undefined) continue
     const { name } = product
     if (entry.failed) failed.push(t('today.failed', { name, reason: told(t, entry.reason) }))
+    else if (entry.reason === RESTING) resting.push(name)
     else if (entry.reason === VERIFY_BUDGET) unchecked.push(t(product.status === 'paused' ? 'today.verifyBudgetPaused' : 'today.verifyBudget', { name }))
     else stopped.set(entry.reason, [...stopped.get(entry.reason) ?? [], name])
   }
@@ -88,6 +90,7 @@ function skippedNotes(t: T, skipped: Brief['skipped'], productOf: (id: Id) => Pi
     ...[...stopped].map(([reason, names]) => t('today.skipped', { names: names.join(t('today.list')), reason: told(t, reason) })),
     ...unchecked,
     ...failed,
+    ...resting.length ? [t('today.resting', { names: resting.join(t('today.list')) })] : [],
   ]
 }
 

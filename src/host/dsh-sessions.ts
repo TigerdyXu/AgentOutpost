@@ -217,6 +217,51 @@ const noUsage = (): Usage => ({ inputTokens: 0, outputTokens: 0, cacheReadTokens
  */
 export const SEARCH_EVENT = 'web/deepseek-search-llm-request'
 
+/** The web search tool of `@deepseek-ai/dsh-tool-web`: its `queries` each run one search. */
+const WEB_SEARCH_TOOL = 'web_search'
+
+/**
+ * Counts one session's searches as its events go by (M3.7). A search on the legacy route announces itself
+ * (`SEARCH_EVENT`); one through DeepSeek's Search API does not, so the searches of each `web_search` call that succeeded
+ * (its distinct queries) that no `SEARCH_EVENT` announced while it ran are Search API ones.
+ */
+export class SearchTally {
+  private announced = 0
+  private readonly calls = new Map<string, { queries: number; announcedAtStart: number }>()
+
+  /** What `event` adds to the session's usage: one legacy search, some Search API ones, or nothing. */
+  see(event: { type: string; data?: unknown }): Partial<Usage> | null {
+    if (event.type === SEARCH_EVENT) { this.announced++; return { searches: 1 } }
+    if (event.type === 'tool/call') {
+      const { name, callId, arguments: args } = (event.data ?? {}) as { name?: string; callId?: string; arguments?: string }
+      if (name !== WEB_SEARCH_TOOL || typeof callId !== 'string') return null
+      let queries = 0
+      try {
+        const parsed = JSON.parse(args ?? '{}') as { queries?: unknown }
+        if (Array.isArray(parsed.queries)) queries = new Set(parsed.queries.filter((q): q is string => typeof q === 'string' && q.trim() !== '')).size
+      } catch { /* arguments the tool refuses: no search runs */ }
+      this.calls.set(callId, { queries, announcedAtStart: this.announced })
+      return null
+    }
+    if (event.type === 'tool/result') {
+      const message = ((event.data ?? {}) as { message?: { toolCallId?: string; isError?: boolean } }).message
+      const call = message?.toolCallId === undefined ? undefined : this.calls.get(message.toolCallId)
+      if (!call) return null
+      this.calls.delete(message!.toolCallId!)
+      if (message!.isError) return null
+      const api = Math.max(0, call.queries - (this.announced - call.announcedAtStart))
+      return api ? { apiSearches: api } : null
+    }
+    return null
+  }
+}
+
+/** Adds the searches of `delta` to `total`. */
+function addSearches(total: Usage, delta: Partial<Usage>): void {
+  if (delta.searches) total.searches = (total.searches ?? 0) + delta.searches
+  if (delta.apiSearches) total.apiSearches = (total.apiSearches ?? 0) + delta.apiSearches
+}
+
 /**
  * `work`, or a rejection with `signal`'s reason as soon as it aborts, whichever comes first; without a signal, `work` itself.
  * A value `work` yields after the abort is handed to `late` (to let it go), and a failure then is dropped.
@@ -288,6 +333,8 @@ export class DshSessionDriver implements SessionDriver {
   private readonly owned = new Map<string, AgentHandle>()
   /** The 追问 chats it opened or gave their tools again: the user's conversations, which `release` never touches. */
   private readonly chats = new Set<string>()
+  /** The searches counted so far in each 追问 chat (M3.7: which were Search API ones). */
+  private readonly chatSearches = new Map<string, SearchTally>()
   /** The agents already refused `UNSAFE_BROWSER_TOOL` (`refuseUnsafeBrowser`), so that none is guarded twice. */
   private readonly guarded = new WeakSet<Agent>()
   /** Who hears what the 追问 chats use (`onChatUsage`); none once Outpost stops (`close`). */
@@ -322,7 +369,12 @@ export class DshSessionDriver implements SessionDriver {
       if (!this.chats.has(session.id) || !this.chatUsage) return
       let used: Usage | undefined
       if (event.type === 'assistant/message' && event.data.usage) { used = noUsage(); addUsage(used, event.data.usage) }
-      else if ((event.type as string) === SEARCH_EVENT) used = { ...noUsage(), searches: 1 }
+      else {
+        let tally = this.chatSearches.get(session.id)
+        if (!tally) this.chatSearches.set(session.id, tally = new SearchTally())
+        const searched = tally.see(event as { type: string; data?: unknown })
+        if (searched) { used = noUsage(); addSearches(used, searched) }
+      }
       if (!used) return
       try { this.chatUsage(session.id, used) } catch (error) { ctx.logger.warn('dsh-outpost: could not record what chat %s used: %s', session.id, String(error)) }
     })
@@ -646,14 +698,18 @@ export class DshSessionDriver implements SessionDriver {
     const unclaimed = this.ctx.on('agent/inbox/claimed', ({ agent: owner, message: claimed, turn }) => {
       if (owner.id === sessionId && claimed.id === message.id) mine ??= turn
     })
+    const searches = new SearchTally()
     const unevented = this.ctx.on('session/event', (session, event) => {
       if (session.id !== sessionId) return
       if (event.type === 'turn/start') latest = event.data.turn
       else if (event.type === 'user/message') { if (event.data.id === message.id) mine ??= latest }
       else if (mine === undefined) return
       else if (event.type === 'assistant/message') { if (event.data.turn === mine) addUsage(usage, event.data.usage) }
-      else if ((event.type as string) === SEARCH_EVENT) usage.searches = (usage.searches ?? 0) + 1
       else if (event.type === 'turn/end' && event.data.turn === mine) settle(outcomeOf(event.data.reason, { ...usage }))
+      else {
+        const searched = searches.see(event as { type: string; data?: unknown })
+        if (searched) addSearches(usage, searched)
+      }
     })
     const stop = () => { unclaimed(); unevented() }
     const onAbort = () => {

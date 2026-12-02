@@ -112,6 +112,7 @@ const OWN = {
   'today.noBrief': ['还没有哨报：前哨每天 {time} 跑完后会出现在这里', 'No brief yet: it appears here after Outpost’s daily run at {time}'],
   'today.noBriefAnyTime': ['还没有哨报：前哨每天跑完后会出现在这里', 'No brief yet: it appears here after Outpost’s daily run'],
   'today.noBriefThatDay': ['这一天没有哨报', 'There is no brief for this day'],
+  'today.resting': ['今天轮休（最近 3 天没有重要消息，隔天更新）：{names}', 'Resting today (no major or notable news in 3 days, updated every other day): {names}'],
   'today.skipped': ['因预算未跑：{names}（{reason}）', 'Not run, over budget: {names} ({reason})'],
   'today.failed': ['未能更新：{name}（{reason}）', 'Could not update: {name} ({reason})'],
   'today.verifyBudget': ['{name}的新消息核查因预算未完成，明天继续', 'The check of {name}’s news ran out of budget; it continues tomorrow'],
@@ -459,6 +460,7 @@ const OWN = {
   'runs.status.skipped': ['跳过', 'Skipped'],
   'runs.cost': ['¥{amount}（估算）', '¥{amount} (estimate)'],
   'runs.searches': ['含 {count} 次联网搜索，按每次约 8000 输入、800 输出 token 估算', 'Includes {count} web searches, each estimated at about 8,000 input and 800 output tokens'],
+  'runs.apiSearches': ['含 {count} 次搜索 API 调用，按每次 ¥0.005 算', 'Includes {count} Search API searches, at ¥0.005 each'],
   'runs.none': ['—', '—'],
   'runs.interrupted': ['前哨退出时这次还没跑完', 'Outpost quit before this one finished'],
   'runs.noReason': ['原因不明', 'Reason unknown'],
@@ -489,6 +491,10 @@ const OWN = {
   // M3.1: whether the other chats in DSH can look Outpost up (outpost_lookup).
   'settings.lookup.on': ['其他对话能查前哨：在桌面版的任何对话里问到前哨跟踪的产品或赛道，AI 会用 outpost_lookup 查前哨的资料（只读，不花前哨的钱）。',
     'Other chats can look Outpost up: in any chat of the Desktop, when you ask about a product or track Outpost follows, the AI uses outpost_lookup to read what Outpost has (read-only; Outpost pays nothing).'],
+  // M3.7: quiet products rest every other day.
+  'settings.rest.on': ['安静的产品隔天更新：最近 3 天没有重要消息的产品，更新一天、歇一天，省一些钱；新消息晚一天到，不会漏。刚加的产品头 7 天每天都更新。',
+    'Quiet products are updated every other day: a product with no major or notable news in 3 days is updated one day and rests the next, saving some cost; its news comes a day later, none is missed. A product added in the last 7 days is updated every day.'],
+  'settings.rest.off': ['每个产品每天都更新：已关掉「安静的产品隔天更新」。', 'Every product is updated every day: quiet products resting is turned off.'],
   'settings.lookup.off': ['其他对话查不了前哨：已关掉，桌面版的其他对话看不到前哨的资料。', 'Other chats cannot look Outpost up: turned off, so the Desktop’s other chats do not see what Outpost has.'],
   'settings.section.daily': ['每天的运行', 'Daily run'],
   'settings.runTime': ['每天几点跑', 'Daily run time'],
@@ -522,7 +528,7 @@ const OWN = {
   'settings.model.withTarget': ['{choice}（{model}）', '{choice} ({model})'],
   'settings.section.prices': ['价格表', 'Prices'],
   'settings.estimateOnly': ['估算用', 'For estimates'],
-  'settings.pricesHint': ['填 DeepSeek 高峰时段的价格；闲时（工作日 9–12 点、14–18 点以外）自动按半价算，联网搜索按次估算。只用来估算花费，实际以各家账单为准', 'Enter DeepSeek’s peak-hour prices; off-peak (outside weekdays 9–12 and 14–18 Beijing time) is counted at half, and web searches are estimated per search. Used only to estimate spend; the providers’ own bills decide what you pay'],
+  'settings.pricesHint': ['填 DeepSeek 高峰时段的价格；闲时（工作日 9–12 点、14–18 点以外）自动按半价算。联网搜索按次算：走 DeepSeek 搜索 API 时每次 ¥0.005，走旧的模型搜索时按 token 估算。只用来估算花费，实际以各家账单为准', 'Enter DeepSeek’s peak-hour prices; off-peak (outside weekdays 9–12 and 14–18 Beijing time) is counted at half. Web searches are counted per search: ¥0.005 each through DeepSeek’s Search API, estimated in tokens on the older model search. Used only to estimate spend; the providers’ own bills decide what you pay'],
   'settings.unit': ['元 / 百万 token', 'yuan / million tokens'],
   'settings.priceInput': ['输入（未命中缓存）', 'Input (cache miss)'],
   'settings.priceOutput': ['输出', 'Output'],
@@ -630,6 +636,7 @@ const ONE = {
   'today.historyDays': '{count} day',
   'today.dayMinor': '{count} minor update',
   'runs.searches': 'Includes {count} web search, estimated at about 8,000 input and 800 output tokens',
+  'runs.apiSearches': 'Includes {count} Search API search, at ¥0.005',
   'said.retried': '{reason} (tried again {count} time)',
 } as const satisfies Partial<Record<keyof typeof OWN | keyof typeof SAID_TEXT, string>>
 type Counted = keyof typeof ONE

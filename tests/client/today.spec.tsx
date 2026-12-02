@@ -174,6 +174,13 @@ describe('the day', () => {
     expect(context.navigate).toHaveBeenLastCalledWith({ page: 'today', date: '2026-11-21' })
   })
 
+  it('names the products resting that day, apart from those over budget (M3.7)', async () => {
+    const { say } = await import('../../src/core/messages.ts')
+    await show(view([finding('f1', 'p1')], { briefExtra: { skipped: [{ productId: 'p2', reason: say('restDay') }, { productId: 'p6', reason: say('restDay') }] } }))
+    expect(text()).toContain('今天轮休（最近 3 天没有重要消息，隔天更新）：')
+    expect(text()).not.toContain('因预算未跑')
+  })
+
   it('offers no step back when there is no earlier brief', async () => {
     await show(view([finding('f1', 'p1')]))
     expect(all('.op-day-nav > button').map(button => button.textContent)).toEqual(['全部已读'])

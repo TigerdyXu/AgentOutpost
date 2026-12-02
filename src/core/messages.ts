@@ -53,6 +53,7 @@ export const SAID = {
   trackNotFound: ['找不到这个赛道', 'Cannot find this track'],
   productNotFound: ['找不到这个产品', 'Cannot find this product'],
   findingNotFound: ['找不到这条发现', 'Cannot find this finding'],
+  restDay: ['最近 3 天没有重要消息，今天轮休，隔天更新', 'no major or notable news in 3 days: resting today, updated every other day'],
   noteSubjectNotFound: ['只能给产品或发现写笔记', 'Notes go on a product or a finding'],
   noteTooLong: ['笔记最多 {max} 字', 'A note is at most {max} characters'],
   runNotFound: ['找不到这次运行', 'Cannot find this run'],
