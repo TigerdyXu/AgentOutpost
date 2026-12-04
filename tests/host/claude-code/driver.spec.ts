@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -24,7 +24,10 @@ const tools: ToolSpec[] = [
 const spec = (over: Partial<SessionSpec> = {}): SessionSpec => ({
   sessionId: `${CLAUDE_SESSION_PREFIX}daily-1234abcd`, title: 'Outpost · 小豆 · daily', prompt: '你是「前哨」的产品分析师……', tools, model: { provider: CLAUDE_CODE, model: 'sonnet' }, ...over,
 })
-const given = () => readFileSync(join(dir, 'log.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line) as { args: string[]; stdin: string })
+const logged = () => readFileSync(join(dir, 'log.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line) as { args: string[]; stdin: string; lingering?: number })
+const given = () => logged().filter(entry => entry.args)
+/** The MCP server a round was given, read from the private file its `--mcp-config` names. */
+const serverOf = (args: string[]) => (JSON.parse(readFileSync(flag(args, '--mcp-config')!, 'utf8')) as { mcpServers: { outpost: { type: string; url: string; headers: Record<string, string> } } }).mcpServers.outpost
 const flag = (args: string[], name: string) => args[args.indexOf(name) + 1]
 const never = () => new AbortController().signal
 
@@ -58,9 +61,22 @@ describe('a research round on Claude Code (M3.10)', () => {
     expect(flag(args, '--setting-sources')).toBe('project')
     expect(args).toEqual(expect.arrayContaining(['--strict-mcp-config', '--disable-slash-commands']))
     expect(flag(args, '--append-system-prompt')).toContain('mcp__outpost__outpost_read')
-    const config = JSON.parse(flag(args, '--mcp-config')!) as { mcpServers: { outpost: { type: string; url: string; headers: Record<string, string> } } }
-    expect(config.mcpServers.outpost).toMatchObject({ type: 'http', url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/) })
-    expect(config.mcpServers.outpost.headers.Authorization).toMatch(/^Bearer [0-9a-f]{64}$/)
+    // The token is in a private file, not on the command line where any process could read it.
+    expect(args.join(' ')).not.toMatch(/Bearer/)
+    const file = flag(args, '--mcp-config')!
+    expect(statSync(file).mode & 0o777).toBe(0o600)
+    expect(serverOf(args)).toMatchObject({ type: 'http', url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/) })
+    expect(serverOf(args).headers.Authorization).toMatch(/^Bearer [0-9a-f]{64}$/)
+    await driver.release(spec().sessionId)
+    expect(existsSync(file)).toBe(false)
+  })
+
+  it('counts a resumed round as what it adds: Claude Code reports the session’s total so far', async () => {
+    const report = (output: number, usd: number) => ({ result: { modelUsage: { 'claude-sonnet-5-5': { inputTokens: 100 * output, outputTokens: output, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, costUSD: usd } }, total_cost_usd: usd } })
+    plan = report(10, 0.1)
+    expect((await driver.run(spec(), never())).usage).toEqual({ inputTokens: 1000, outputTokens: 10, cacheReadTokens: 0, claudeUsd: 0.1 })
+    plan = report(25, 0.16)
+    expect((await driver.nudge(spec().sessionId, 'go on', never())).usage).toEqual({ inputTokens: 1500, outputTokens: 15, cacheReadTokens: 0, claudeUsd: 0.06 })
   })
 
   it('nudges by resuming the same Claude session, its tools still there; letting go takes them away', async () => {
@@ -76,9 +92,9 @@ describe('a research round on Claude Code (M3.10)', () => {
     expect(second!.stdin).toBe('请继续完成任务；全部提交后调用 outpost_done。')
     expect(driver.knows(spec().sessionId)).toBe(true)
 
+    const token = serverOf(second!.args)
     await driver.release(spec().sessionId)
     expect(driver.knows(spec().sessionId)).toBe(false)
-    const token = (JSON.parse(flag(second!.args, '--mcp-config')!) as { mcpServers: { outpost: { url: string; headers: Record<string, string> } } }).mcpServers.outpost
     expect((await fetch(token.url, { method: 'POST', headers: token.headers, body: '{}' })).status).toBe(401)
   })
 
@@ -99,6 +115,32 @@ describe('a research round on Claude Code (M3.10)', () => {
     expect(overloaded.usage.claudeUsd).toBe(0.42) // what it used before failing still counts
     plan = { result: null, exit: 2 }
     expect(await driver.run(spec(), never())).toMatchObject({ reason: 'error', error: say('claudeFailed', { detail: 'exit 2' }) })
+  })
+
+  it('fails a round that never reached Outpost’s tools, instead of calling it a quiet day', async () => {
+    plan = { noConnect: true }
+    expect(await driver.run(spec(), never())).toMatchObject({ reason: 'error', error: say('claudeNoTools', { detail: 'no connection' }) })
+    plan = { noConnect: true, result: { subtype: 'error_max_turns', is_error: true, result: '' } }
+    expect((await driver.run(spec(), never())).reason).toBe('error')
+    plan = { noConnect: true, result: null, stderr: 'Not logged in · Please run /login', exit: 1 }
+    expect(await driver.run(spec(), never())).toMatchObject({ error: say('claudeLoggedOut') }) // its own reason stands
+  })
+
+  it('stops a round at its start when Claude Code reports Outpost’s tools failed to connect', async () => {
+    plan = { mcpStatus: 'failed', sleepMs: 0, calls: [], result: {} }
+    const started = Date.now()
+    expect(await driver.run(spec(), never())).toMatchObject({ reason: 'error', error: say('claudeNoTools', { detail: 'failed' }) })
+    expect(Date.now() - started).toBeLessThan(5000)
+  })
+
+  it('ends the round, and stops what claude left behind, when its output stays open after it exits', async () => {
+    plan = { linger: true }
+    const started = Date.now()
+    expect((await driver.run(spec(), never())).reason).toBe('completed')
+    expect(Date.now() - started).toBeLessThan(8000)
+    const left = logged().find(entry => entry.lingering)!.lingering!
+    await new Promise(resolve => setTimeout(resolve, 300))
+    expect(() => process.kill(left, 0)).toThrow() // gone
   })
 
   it('treats running out of turns as a round that may go on (it gets the nudge)', async () => {

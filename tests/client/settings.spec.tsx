@@ -141,26 +141,26 @@ describe('the browser fallback', () => {
     const login = { loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'team', expiresAt: '2026-12-19T10:00:00.000Z' }
     const section = () => document.querySelector('.op-claude')!
     await mount(<Settings />, { state: state({ claudeCode: { found: true, login }, todayDate: '2026-11-25' }) })
-    expect(section().textContent).toBe('研究用 Claude Code：你自己的登录（Team），用量算在你的 Claude 计划里，前哨不花钱。登录 2026-12-19 到期。')
+    expect(section().textContent).toBe('Claude Code：用你自己的登录（Team），用量算在你的 Claude 计划里，前哨不花钱。登录 2026-12-19 到期。')
     expect(section().getAttribute('data-plain')).toBe('')
     expect(document.querySelectorAll('.op-browser')[0]).toBe(section()) // first, above the other switches
     unmount()
     await mount(<Settings />, { state: state({ claudeCode: { found: true, login }, todayDate: '2026-12-12' }), t: tEn })
-    expect(section().textContent).toBe('Claude Code’s login runs out on 2026-12-19: run claude in a terminal to sign in again; research fails once it has run out.')
+    expect(section().textContent).toBe('Claude Code’s login runs out on 2026-12-19: run claude in a terminal to sign in again; all work on it fails once it has run out.')
     expect(section().hasAttribute('data-plain')).toBe(false)
   })
 
   it('alerts when claude is missing or not signed in, and says so plainly when its login cannot be checked (M3.10)', async () => {
     const section = () => document.querySelector('.op-claude')!
     await mount(<Settings />, { state: state({ claudeCode: { found: false, login: null } }) })
-    expect(section().textContent).toBe('研究选了 Claude Code，但找不到 claude 命令：装好 Claude Code 并登录，否则研究会失败。')
+    expect(section().textContent).toBe('模型里选了 Claude Code，但找不到 claude 命令：装好 Claude Code 并登录，否则用它的工作都会失败。')
     expect([section().getAttribute('role'), section().hasAttribute('data-broken')]).toEqual(['alert', true])
     unmount()
     await mount(<Settings />, { state: state({ claudeCode: { found: true, login: { loggedIn: false, authMethod: null, subscriptionType: null, expiresAt: null } } }) })
-    expect(section().textContent).toBe('研究选了 Claude Code，但它没有登录：在终端里运行 claude 登录，否则研究会失败。')
+    expect(section().textContent).toBe('模型里选了 Claude Code，但它没有登录：在终端里运行 claude 登录，否则用它的工作都会失败。')
     unmount()
     await mount(<Settings />, { state: state({ claudeCode: { found: true, login: null } }) })
-    expect(section().textContent).toBe('研究用 Claude Code，但问不到它的登录情况；研究失败时看运行记录里的原因。')
+    expect(section().textContent).toBe('模型里选了 Claude Code，但问不到它的登录情况；出错时看运行记录里的原因。')
     unmount()
     await mount(<Settings />, { state: state({ claudeCode: null }) })
     expect(document.querySelector('.op-claude')).toBeNull()

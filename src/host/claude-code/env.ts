@@ -5,8 +5,8 @@
  * plan and until when.
  */
 import { execFile, execFileSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { delimiter, join } from 'node:path'
+import { existsSync, realpathSync } from 'node:fs'
+import { delimiter, dirname, join } from 'node:path'
 
 /**
  * Variables `claude` must not inherit. A Claude sign-in or endpoint (`ANTHROPIC_*`, `CLAUDE_CODE_OAUTH_TOKEN`) would
@@ -14,7 +14,10 @@ import { delimiter, join } from 'node:path'
  * `CLAUDECODE` make it think it runs inside another Claude Code; `NODE_CHANNEL_*` is DSH's own link to its host process.
  */
 const DROPPED = /^(ANTHROPIC_|CLAUDE_CODE_|CLAUDECODE$|NODE_CHANNEL_)/
-const PROXIES = ['HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']
+/** Claude Code takes its proxy from these (it does not use a SOCKS `ALL_PROXY`). */
+const PROXIES = ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy']
+/** Where a `claude` installed with npm finds `node` (DSH opened from the Dock has a short PATH). */
+const NODE_DIRS = ['/opt/homebrew/bin', '/usr/local/bin']
 /** Outpost's own tools are served on 127.0.0.1: never through a proxy. */
 const LOCAL = ['localhost', '127.0.0.1', '::1']
 
@@ -37,9 +40,10 @@ export function systemProxy(): string | null {
 /**
  * The environment `claude` runs in: `base` without the variables in `DROPPED`; with the system proxy (`proxy()`, asked only
  * then) when `base` sets none, since Anthropic is reached through it here and DSH opened from the Dock has no proxy
- * variables; and with local addresses kept off any proxy.
+ * variables; with local addresses kept off any proxy; and with `claude`'s own folders (its link's and its file's: `file`)
+ * and the usual homes of `node` first on PATH, so that a `claude` installed with npm (a `node` script) starts there too.
  */
-export function claudeEnv(base: NodeJS.ProcessEnv, proxy: () => string | null = systemProxy): NodeJS.ProcessEnv {
+export function claudeEnv(base: NodeJS.ProcessEnv, proxy: () => string | null = systemProxy, file: string | null = null): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {}
   for (const [name, value] of Object.entries(base)) if (value !== undefined && !DROPPED.test(name)) env[name] = value
   if (!PROXIES.some(name => env[name])) {
@@ -50,6 +54,12 @@ export function claudeEnv(base: NodeJS.ProcessEnv, proxy: () => string | null = 
   const noProxy = [...skip, ...LOCAL.filter(host => !skip.includes(host))].join(',')
   env.NO_PROXY = noProxy
   env.no_proxy = noProxy
+  if (file) {
+    let real = file
+    try { real = realpathSync(file) } catch { /* known by its path alone */ }
+    const path = (env.PATH ?? '').split(delimiter).filter(Boolean)
+    env.PATH = [...new Set([dirname(file), dirname(real), ...NODE_DIRS, ...path])].join(delimiter)
+  }
   return env
 }
 
@@ -77,10 +87,14 @@ export interface ClaudeLogin {
 
 const str = (value: unknown) => typeof value === 'string' && value !== '' ? value : null
 
-/** `claude auth status --json`, kept to what `ClaudeLogin` holds; anything unreadable is not signed in. */
-export function readStatus(output: string): ClaudeLogin {
-  let json: Record<string, unknown> = {}
-  try { const parsed: unknown = JSON.parse(output); if (parsed && typeof parsed === 'object') json = parsed as Record<string, unknown> } catch { /* not JSON */ }
+/** `claude auth status --json`, kept to what `ClaudeLogin` holds; null when it is not that (the command failed). */
+export function readStatus(output: string): ClaudeLogin | null {
+  let json: Record<string, unknown>
+  try {
+    const parsed: unknown = JSON.parse(output)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    json = parsed as Record<string, unknown>
+  } catch { return null }
   const loggedIn = json.loggedIn === true
   return {
     loggedIn,
@@ -90,9 +104,16 @@ export function readStatus(output: string): ClaudeLogin {
   }
 }
 
-/** Asks `claude` (at `path`) about its login, within 15 seconds; a failure is not signed in. */
+/**
+ * Asks `claude` (at `path`) about its login, within 15 seconds. Rejects when it gives no answer Outpost can read (it did not
+ * start, timed out, crashed): that is not knowing, not being signed out.
+ */
 export function askStatus(path: string, env: NodeJS.ProcessEnv): Promise<ClaudeLogin> {
-  return new Promise(resolve => {
-    execFile(path, ['auth', 'status', '--json'], { env, timeout: 15_000, encoding: 'utf8' }, (_error, stdout) => { resolve(readStatus(stdout ?? '')) })
+  return new Promise((resolve, reject) => {
+    execFile(path, ['auth', 'status', '--json'], { env, timeout: 15_000, encoding: 'utf8' }, (error, stdout, stderr) => {
+      const login = readStatus(stdout ?? '')
+      if (login) resolve(login)
+      else reject(new Error(String(stderr || error?.message || 'claude auth status gave no answer').trim().slice(0, 300)))
+    })
   })
 }

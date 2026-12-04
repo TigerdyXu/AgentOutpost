@@ -25,6 +25,7 @@ export const SAID = {
   claudeLoggedOut: ['Claude Code 没有登录或登录已过期：在终端里运行 claude 重新登录', 'Claude Code is not signed in, or its login has expired: run claude in a terminal to sign in again'],
   claudeLimit: ['Claude 的用量到上限了：{detail}', 'Claude’s usage limit is reached: {detail}'],
   claudeFailed: ['Claude Code 出错：{detail}', 'Claude Code failed: {detail}'],
+  claudeNoTools: ['Claude Code 连不上前哨的工具（{detail}），这次没有结果', 'Claude Code could not reach Outpost’s tools ({detail}); no result this time'],
   blocked: ['会话被拦下，没有继续', 'The session was blocked and did not go on'],
   aborted: ['会话被取消', 'The session was cancelled'],
   sessionError: ['会话出错', 'The session ran into an error'],

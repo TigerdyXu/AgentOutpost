@@ -43,6 +43,19 @@ describe('the environment claude runs in', () => {
   })
 })
 
+describe('the PATH claude starts with', () => {
+  it('puts claude’s own folders and the usual homes of node first, so an npm-installed claude starts from the Dock too', () => {
+    const env = claudeEnv({ PATH: '/usr/bin:/bin', HTTPS_PROXY: 'http://p:1' }, () => null, '/Users/me/.npm-global/bin/claude')
+    expect(env.PATH).toBe('/Users/me/.npm-global/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin')
+    expect(claudeEnv({ PATH: '/usr/bin', HTTPS_PROXY: 'http://p:1' }, () => null).PATH).toBe('/usr/bin') // no claude, nothing added
+  })
+
+  it('takes the system proxy even when only a SOCKS ALL_PROXY is set, which Claude Code does not use', () => {
+    expect(claudeEnv({ ALL_PROXY: 'socks5://127.0.0.1:7897' }, () => 'http://127.0.0.1:7897').HTTPS_PROXY).toBe('http://127.0.0.1:7897')
+    expect(claudeEnv({ http_proxy: 'http://p:2' }, () => { throw new Error('not asked') }).HTTPS_PROXY).toBeUndefined()
+  })
+})
+
 describe('finding claude', () => {
   it('looks on PATH, then where Claude Code installs itself', () => {
     const at = (...files: string[]) => (path: string) => files.includes(path)
@@ -59,6 +72,7 @@ describe('the login claude keeps', () => {
     const json = JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'me@example.com', orgId: 'o', orgName: 'Acme', subscriptionType: 'team', loginExpiresAt: '2026-12-19T18:16:49.120Z' })
     expect(readStatus(json)).toEqual({ loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'team', expiresAt: '2026-12-19T18:16:49.120Z' })
     expect(readStatus(JSON.stringify({ loggedIn: false }))).toEqual({ loggedIn: false, authMethod: null, subscriptionType: null, expiresAt: null })
-    expect(readStatus('Not logged in')).toEqual({ loggedIn: false, authMethod: null, subscriptionType: null, expiresAt: null })
+    expect(readStatus('env: node: No such file or directory')).toBeNull() // no answer: not known, not signed out
+    expect(readStatus('[]')).toBeNull()
   })
 })

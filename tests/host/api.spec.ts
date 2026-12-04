@@ -659,7 +659,17 @@ describe('Claude Code in the state (M3.10)', () => {
     expect(host.claude.status).toHaveBeenCalledWith('/Users/me/.local/bin/claude')
     host.claude.status.mockResolvedValue({ loggedIn: false, authMethod: null, subscriptionType: null, expiresAt: null })
     host.clock.set('2026-11-25T07:06')
+    // Asked again in the background: the answer known so far meanwhile, the new one next time.
+    expect((await state()).claudeCode?.login?.loggedIn).toBe(true)
     expect((await state()).claudeCode).toEqual({ found: true, login: { loggedIn: false, authMethod: null, subscriptionType: null, expiresAt: null } })
+    expect(host.claude.status).toHaveBeenCalledTimes(2)
+
+    // Signed out is asked again soon (the user may be signing in), and not knowing is not being signed out.
+    host.claude.status.mockRejectedValue(new Error('env: node: No such file or directory'))
+    host.clock.set('2026-11-25T07:06:30')
+    await state()
+    expect((await state()).claudeCode).toEqual({ found: true, login: null })
+    expect(host.claude.status).toHaveBeenCalledTimes(3)
   })
 
   it('says when claude is not there', async () => {

@@ -19,6 +19,8 @@ const MAX_BODY = 4 * 1024 * 1024
 export interface McpSession {
   url: string
   token: string
+  /** How many requests have come with its token so far: none after a round means `claude` never reached the tools. */
+  seen(): number
   close(): void
 }
 
@@ -30,15 +32,16 @@ const messageOf = (error: unknown) => error instanceof Error ? error.message : S
 export class McpEndpoint {
   private server: Server | null = null
   private listening: Promise<number> | null = null
-  /** Each open session's tools, by its token. */
-  private readonly sessions = new Map<string, ToolSpec[]>()
+  /** Each open session's tools, and how many requests came for them, by its token. */
+  private readonly sessions = new Map<string, { tools: ToolSpec[]; seen: number }>()
 
   /** Serves `tools` to whoever holds the returned token, until `close`; starts the server on first use. */
   async open(tools: ToolSpec[]): Promise<McpSession> {
     const port = await this.listen()
     const token = randomBytes(32).toString('hex')
-    this.sessions.set(token, tools)
-    return { url: `http://127.0.0.1:${port}/mcp`, token, close: () => { this.sessions.delete(token) } }
+    const session = { tools, seen: 0 }
+    this.sessions.set(token, session)
+    return { url: `http://127.0.0.1:${port}/mcp`, token, seen: () => session.seen, close: () => { this.sessions.delete(token) } }
   }
 
   /** Stops serving: every session ends, the port closes. */
@@ -65,9 +68,9 @@ export class McpEndpoint {
     const given = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? '')?.[1]
     if (!given) return undefined
     const offered = Buffer.from(given)
-    for (const [token, tools] of this.sessions) {
+    for (const [token, session] of this.sessions) {
       const known = Buffer.from(token)
-      if (known.length === offered.length && timingSafeEqual(known, offered)) return tools
+      if (known.length === offered.length && timingSafeEqual(known, offered)) { session.seen++; return session.tools }
     }
     return undefined
   }

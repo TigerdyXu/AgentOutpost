@@ -52,8 +52,10 @@ describe('Outpost’s tools over MCP, for Claude Code (M3.10)', () => {
     const one = await endpoint.open(tools.slice(0, 1))
     const two = await endpoint.open(tools.slice(1, 2))
     expect(one.url).toBe(two.url) // one port for every session
+    expect([one.seen(), two.seen()]).toEqual([0, 0])
     expect((await rpc(one.url, 'wrong', { jsonrpc: '2.0', id: 1, method: 'tools/list' })).status).toBe(401)
     expect((await rpc(two.url, two.token, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).json.result.tools.map((tool: { name: string }) => tool.name)).toEqual(['outpost_done'])
+    expect([one.seen(), two.seen()]).toEqual([0, 1]) // a wrong token counts for no session
     one.close()
     expect((await rpc(one.url, one.token, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).status).toBe(401)
     const get = await fetch(two.url, { headers: { authorization: `Bearer ${two.token}` } })

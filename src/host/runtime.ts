@@ -19,7 +19,7 @@ import { Repo } from '../store/repo.ts'
 import { createApi } from './api.ts'
 import { SystemClock } from './clock.ts'
 import { ClaudeCodeDriver } from './claude-code/driver.ts'
-import { askStatus, claudeEnv, findClaude, type ClaudeLogin } from './claude-code/env.ts'
+import { askStatus, claudeEnv, findClaude, systemProxy, type ClaudeLogin } from './claude-code/env.ts'
 import { McpEndpoint } from './claude-code/mcp.ts'
 import { ClaudeCodeModelClient } from './claude-code/model.ts'
 import { RoutingModelClient, RoutingSessionDriver } from './claude-code/routing.ts'
@@ -69,6 +69,10 @@ export interface RuntimeParts {
 
 /** How long Claude Code's login, as asked, is taken to hold before it is asked again (设置 polls the state). */
 export const CLAUDE_LOGIN_TTL_MS = 5 * 60_000
+/** A login found signed out, or not known, is asked again this soon: the user may be signing in right now. */
+export const CLAUDE_LOGIN_RETRY_MS = 20_000
+/** How long the state waits for the first answer about the login before it says it is not known yet. */
+const CLAUDE_LOGIN_WAIT_MS = 3000
 
 /** Everything a run and the scheduler read from the configuration, read anew on each use. */
 export type Settings = RuntimeSettings & SchedulerSettings
@@ -92,7 +96,9 @@ export class Runtime {
   /** Where Claude Code reaches Outpost's tools (M3.10); closed when Outpost stops. */
   private readonly claudeEndpoint: McpEndpoint
   /** Claude Code's login as last asked (`claudeCode`), and when. */
-  private claudeLogin: { at: number; login: Promise<ClaudeLogin | null> } | null = null
+  private claudeLogin: { at: number; login: ClaudeLogin | null } | null = null
+  /** The question about the login going on now, if any. */
+  private claudeAsking: Promise<void> | null = null
   readonly icons: IconFetcher
   readonly runner: JobRunner
   readonly scheduler: Scheduler
@@ -147,7 +153,10 @@ export class Runtime {
     this.clock = parts.clock ?? new SystemClock(error => this.log(`a timer failed: ${error instanceof Error ? error.stack ?? error.message : String(error)}`))
     this.repo = new Repo(this.db, () => this.clock.now())
     // Research on Claude Code (M3.10): the user's own `claude`, on its own login, in Outpost's workspace.
-    const claude = { command: () => { const file = findClaude(process.env); return file ? { file, args: [] } : null }, env: () => claudeEnv(process.env), cwd: this.workspaceDir }
+    const claude = {
+      command: () => { const file = findClaude(process.env); return file ? { file, args: [] } : null },
+      env: () => claudeEnv(process.env, systemProxy, findClaude(process.env)), cwd: this.workspaceDir,
+    }
     this.claudeEndpoint = new McpEndpoint()
     this.driver = parts.driver ?? new RoutingSessionDriver(new DshSessionDriver(ctx, this.workspaceDir), new ClaudeCodeDriver({ ...claude, endpoint: this.claudeEndpoint, log }))
     this.model = parts.model ?? new RoutingModelClient(new DshModelClient(ctx, () => modelFor('brief', this.settings())), new ClaudeCodeModelClient(claude), () => modelFor('brief', this.settings()))
@@ -228,7 +237,9 @@ export class Runtime {
 
   /**
    * What 设置 shows of Claude Code (M3.10), when research, the check or the brief runs on it (else null): whether `claude`
-   * is there, and its login (asked at most every `CLAUDE_LOGIN_TTL_MS`; null when it could not be asked).
+   * is there, and its login as last asked (null: not known). A signed-in answer holds `CLAUDE_LOGIN_TTL_MS`; a signed-out
+   * or unknown one only `CLAUDE_LOGIN_RETRY_MS`. Asking again goes on in the background, the answer known so far given
+   * meanwhile; only the very first wait for it, at most `CLAUDE_LOGIN_WAIT_MS`.
    */
   async claudeCode(): Promise<{ found: boolean; login: ClaudeLogin | null } | null> {
     const s = this.settings()
@@ -236,11 +247,21 @@ export class Runtime {
     const file = this.claudePath()
     if (!file) return { found: false, login: null }
     const now = this.clock.now().getTime()
-    if (!this.claudeLogin || now - this.claudeLogin.at > CLAUDE_LOGIN_TTL_MS) {
-      const asking = (this.parts.claude?.status ?? (path => askStatus(path, claudeEnv(process.env))))(file)
-      this.claudeLogin = { at: now, login: asking.catch(() => null) }
+    const known = this.claudeLogin
+    const holds = known ? now - known.at < (known.login?.loggedIn ? CLAUDE_LOGIN_TTL_MS : CLAUDE_LOGIN_RETRY_MS) : false
+    if (!holds && !this.claudeAsking) {
+      const ask = this.parts.claude?.status ?? (path => askStatus(path, claudeEnv(process.env, systemProxy, path)))
+      this.claudeAsking = ask(file).then(login => login, () => null).then(login => {
+        this.claudeLogin = { at: this.clock.now().getTime(), login }
+        this.claudeAsking = null
+      })
     }
-    return { found: true, login: await this.claudeLogin.login }
+    if (!known && this.claudeAsking) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([this.claudeAsking, new Promise<void>(resolve => { timer = setTimeout(resolve, CLAUDE_LOGIN_WAIT_MS); timer.unref() })])
+      clearTimeout(timer)
+    }
+    return { found: true, login: this.claudeLogin?.login ?? null }
   }
 
   /** Whether `claude` is there to run (M3.10). */
