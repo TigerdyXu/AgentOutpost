@@ -36,6 +36,13 @@ import { rest, restingOn, restsOn } from './jobs/rest.ts'
 
 /** Settings key: the local date (`YYYY-MM-DD`) of the last day whose run finished. */
 export const LAST_COMPLETED = 'lastCompletedDailyDate'
+/**
+ * Settings key: `true` while the user has paused Outpost's automatic work on 设置 (M3.9). Then nothing starts on its own:
+ * no day (its updates, checks, brief, maps, weekly suggestions, topics, recaps), no brief of an interrupted day. The day is
+ * left not done, so within a minute of resuming, a day whose run time has passed runs (the catch-up of a start).
+ * 「立即更新」 and the other actions the user starts still run.
+ */
+export const AUTO_PAUSED = 'autoPaused'
 /** How many failed daily runs a product may have in one day before it is left for that day. */
 export const MAX_DAILY_FAILURES = 2
 /**
@@ -99,6 +106,8 @@ export class Scheduler {
   private cancelTimer: (() => void) | null = null
   /** The run time the daily timer was set with: a change of the configured one is noticed against it. */
   private armedRunTime: string | null = null
+  /** Whether automatic work was paused at the last look (start, or the minute's check): resuming is noticed within a minute. */
+  private wasPaused = false
   /** Looks about once a minute whether the configured run time still is `armedRunTime`. */
   private cancelWatch: (() => void) | null = null
   private stopped = false
@@ -128,8 +137,9 @@ export class Scheduler {
     this.stopped = false
     const now = this.deps.clock.now()
     const today = localDate(now)
+    this.wasPaused = this.paused()
     const missed = this.missedBriefDay(today)
-    if (missed) void this.queueBrief(missed, 'brief of an interrupted day', () => this.deps.synthesize(missed))
+    if (missed && !this.wasPaused) void this.queueBrief(missed, 'brief of an interrupted day', () => this.deps.synthesize(missed))
     const runTime = this.runTime()
     if (shouldCatchUp(now, runTime, this.lastCompleted())) this.launch(today)
     this.arm(nextRunAt(now, runTime), runTime)
@@ -540,7 +550,12 @@ export class Scheduler {
   // ---- the timer ----
 
   private launch(date: string): void {
+    if (this.paused()) { this.log(`automatic work is paused: ${date} not started`); return }
     void this.runDay(date)
+  }
+
+  private paused(): boolean {
+    return this.deps.repo.getSetting<boolean>(AUTO_PAUSED) === true
   }
 
   private arm(when: Date, runTime: string): void {
@@ -557,6 +572,14 @@ export class Scheduler {
    */
   private checkRunTime(): void {
     if (this.stopped) return
+    // Resumed since the last look: a day whose run time has passed runs now, as on a start.
+    const paused = this.paused()
+    const resumed = this.wasPaused && !paused
+    this.wasPaused = paused
+    if (resumed) {
+      const now = this.deps.clock.now()
+      if (shouldCatchUp(now, this.runTime(), this.lastCompleted())) this.launch(localDate(now))
+    }
     if (this.effectiveRunTime(false) === this.armedRunTime) return
     const runTime = this.runTime()
     const now = this.deps.clock.now()

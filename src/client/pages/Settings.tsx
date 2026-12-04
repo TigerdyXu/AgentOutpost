@@ -519,6 +519,26 @@ function QuietRest({ t, off }: { t: T; off: boolean }): ReactNode {
   </section>
 }
 
+/** Whether Outpost works on its own each day (M3.9), with the switch to pause or resume it; paused stands out. */
+function AutoPause({ t, paused, runTime }: { t: T; paused: boolean; runTime: string }): ReactNode {
+  const { refresh } = useShell()
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const toggle = async (on: boolean) => {
+    setBusy(true)
+    setProblem(null)
+    try { await call('POST autoPause', { body: { on } }); refresh() }
+    catch (failure) { setProblem(describeError(t, failure instanceof Error ? failure : new Error(String(failure)))) }
+    finally { setBusy(false) }
+  }
+  return <section className="op-browser" data-plain={paused ? undefined : ''} role="status">
+    <span>{paused ? t('settings.pause.paused') : t('settings.pause.running', { time: runTime })}</span>
+    <button type="button" className="op-link" disabled={busy} onClick={() => { void toggle(!paused) }}>
+      {t(paused ? 'settings.pause.resume' : 'settings.pause.pause')}</button>
+    {problem && <span className="op-form-problem" role="alert">{problem}</span>}
+  </section>
+}
+
 export function Settings(): ReactNode {
   const { t, state, configForm } = useShell()
   return <div className="op-page op-settings">
@@ -526,6 +546,7 @@ export function Settings(): ReactNode {
     {state && <BrowserFallback t={t} available={state.browserAvailable} missing={state.browserMissing} broken={state.researchBroken} off={state.browserOff} />}
     {state && <Lookup t={t} off={state.lookupOff} />}
     {state && <QuietRest t={t} off={state.quietRestOff} />}
+    {state && <AutoPause t={t} paused={state.autoPaused} runTime={state.runTime} />}
     <SettingsForm t={t} form={configForm} {...state ? { known: { runTime: state.runTime, dataDir: state.dataDir } } : {}} />
   </div>
 }

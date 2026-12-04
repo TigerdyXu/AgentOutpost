@@ -32,6 +32,7 @@ import { topicSchedule } from './jobs/topic.ts'
 import { QUERY_MAX, search, type SearchResults } from './search.ts'
 import { composeRecap, weekStart, writeRecap, type RecapView } from './jobs/recap.ts'
 import { QUIET_REST_OFF, restingOn } from './jobs/rest.ts'
+import { AUTO_PAUSED } from './scheduler.ts'
 import { LAST_COMPLETED } from './scheduler.ts'
 import { UI_LANGUAGE } from './titles.ts'
 import { startRecommendation } from './jobs/recommend.ts'
@@ -78,6 +79,8 @@ export interface StateView {
   lookupOff: boolean
   /** The user turned off quiet products resting every other day (M3.7). */
   quietRestOff: boolean
+  /** Outpost's automatic work is paused on 设置 (M3.9): nothing starts on its own until it is resumed. */
+  autoPaused: boolean
   /** Neither research preset can compose a session (`Runtime.researchPreset`): no research runs at all until it is fixed. */
   researchBroken: boolean
   /** The data directory in use (database, icons, working files), for 设置 to show; it cannot be changed while Outpost runs. */
@@ -292,6 +295,8 @@ export interface Api {
   'POST lookup': { body: { on: boolean }; response: { ok: true } }
   /** Lets quiet products rest every other day, or not (设置, M3.7); they rest unless turned off. */
   'POST quietRest': { body: { on: boolean }; response: { ok: true } }
+  /** `on`: pause Outpost's automatic work (M3.9); off resumes it, and a day whose run time has passed runs within a minute. */
+  'POST autoPause': { body: { on: boolean }; response: { ok: true } }
   /** The tracks in the order the user dragged them into (M2.4): those named first, in that order; the rest after. */
   'POST tracks/reorder': { body: { trackIds: Id[] }; response: { ok: true } }
   /** The track's products in the order the user dragged them into (M2.4), likewise. */
@@ -789,6 +794,7 @@ export function createApi(rt: Runtime): (route: string, req: ApiRequestParts) =>
         browserOff: rt.browserTurnedOff(),
         lookupOff: rt.lookupTurnedOff(),
         quietRestOff: !restingOn(repo),
+        autoPaused: repo.getSetting<boolean>(AUTO_PAUSED) === true,
         researchBroken: preset === null,
         dataDir: rt.dataDir,
       }
@@ -1002,6 +1008,12 @@ export function createApi(rt: Runtime): (route: string, req: ApiRequestParts) =>
     'POST quietRest': async req => {
       const { on } = Weekly.parse(await req.body()) // { on: boolean }
       repo.setSetting(QUIET_REST_OFF, on ? undefined : true)
+      return { ok: true as const }
+    },
+
+    'POST autoPause': async req => {
+      const { on } = Weekly.parse(await req.body()) // { on: boolean }
+      repo.setSetting(AUTO_PAUSED, on ? true : undefined)
       return { ok: true as const }
     },
 

@@ -112,6 +112,7 @@ const OWN = {
   'today.noBrief': ['还没有哨报：前哨每天 {time} 跑完后会出现在这里', 'No brief yet: it appears here after Outpost’s daily run at {time}'],
   'today.noBriefAnyTime': ['还没有哨报：前哨每天跑完后会出现在这里', 'No brief yet: it appears here after Outpost’s daily run'],
   'today.noBriefThatDay': ['这一天没有哨报', 'There is no brief for this day'],
+  'today.paused': ['自动更新已暂停，在「设置」里恢复。', 'Automatic updates are paused; resume them on Settings.'],
   'today.resting': ['今天轮休（最近 3 天没有重要消息，隔天更新）：{names}', 'Resting today (no major or notable news in 3 days, updated every other day): {names}'],
   'today.skipped': ['因预算未跑：{names}（{reason}）', 'Not run, over budget: {names} ({reason})'],
   'today.failed': ['未能更新：{name}（{reason}）', 'Could not update: {name} ({reason})'],
@@ -494,6 +495,10 @@ const OWN = {
   // M3.7: quiet products rest every other day.
   'settings.rest.on': ['安静的产品隔天更新：最近 3 天没有重要消息的产品，更新一天、歇一天，省一些钱；新消息晚一天到，不会漏。刚加的产品头 7 天每天都更新。',
     'Quiet products are updated every other day: a product with no major or notable news in 3 days is updated one day and rests the next, saving some cost; its news comes a day later, none is missed. A product added in the last 7 days is updated every day.'],
+  'settings.pause.running': ['每天 {time} 自动更新。', 'Updates run on their own every day at {time}.'],
+  'settings.pause.paused': ['自动更新已暂停：每天的更新、核查、哨报、地图、每周推荐、专题和周回顾都不会自己开始；「立即更新」照常能用。', 'Automatic updates are paused: no daily updates, checks, briefs, maps, weekly suggestions, topic updates or recaps start on their own; "Update now" still works.'],
+  'settings.pause.pause': ['暂停', 'Pause'],
+  'settings.pause.resume': ['恢复', 'Resume'],
   'settings.rest.off': ['每个产品每天都更新：已关掉「安静的产品隔天更新」。', 'Every product is updated every day: quiet products resting is turned off.'],
   'settings.lookup.off': ['其他对话查不了前哨：已关掉，桌面版的其他对话看不到前哨的资料。', 'Other chats cannot look Outpost up: turned off, so the Desktop’s other chats do not see what Outpost has.'],
   'settings.section.daily': ['每天的运行', 'Daily run'],

@@ -8,7 +8,7 @@ import type { Id, Importance, Run, RunStatus } from '../../src/core/types.ts'
 import { STOPPED_ERROR, type RuntimeSettings } from '../../src/host/jobs/runner.ts'
 import { appendLate, synthesizeBrief, type BriefDeps } from '../../src/host/jobs/synthesize.ts'
 import type { ModelClient } from '../../src/host/ports.ts'
-import { LAST_COMPLETED, Scheduler, type SchedulerDeps } from '../../src/host/scheduler.ts'
+import { AUTO_PAUSED, LAST_COMPLETED, Scheduler, type SchedulerDeps } from '../../src/host/scheduler.ts'
 import { openDb, type Db } from '../../src/store/db.ts'
 import { Repo } from '../../src/store/repo.ts'
 import { flush, gate, usage } from '../fixtures/fake-driver.ts'
@@ -132,6 +132,32 @@ describe('Scheduler: when to run', () => {
     expect(calls.runDailyProduct.every(c => c.date === DAY)).toBe(true)
     expect(repo.getSetting(LAST_COMPLETED)).toBe(DAY)
     expect(clock.pending()).toEqual([local('2026-11-26T08:00')]) // one timer, for tomorrow
+  })
+
+  it('starts nothing on its own while paused, and catches today up within a minute of resuming', async () => {
+    repo.setSetting(LAST_COMPLETED, '2026-11-24')
+    repo.setSetting(AUTO_PAUSED, true)
+    scheduler.start()
+    clock.set('2026-11-25T08:00') // the run time: paused, nothing starts
+    clock.set('2026-11-25T08:01')
+    await flush()
+    expect(calls.runDailyProduct).toEqual([])
+    expect(repo.getBrief(DAY)).toBeNull()
+    expect(repo.getSetting(LAST_COMPLETED)).toBe('2026-11-24') // the day is not done, only not started
+    expect(clock.pending()).toEqual([local('2026-11-26T08:00')])
+
+    scheduler.start() // a restart while paused starts nothing either
+    await flush()
+    expect(calls.runDailyProduct).toEqual([])
+
+    repo.setSetting(AUTO_PAUSED, undefined)
+    clock.set('2026-11-25T15:00') // the next check after resuming
+    await flush()
+    expect(dailyIds()).toEqual(['p1', 'p2', 'p3'])
+    expect(repo.getSetting(LAST_COMPLETED)).toBe(DAY)
+    clock.set('2026-11-25T15:01')
+    await flush()
+    expect(calls.runDailyProduct).toHaveLength(trackedCount) // once
   })
 
   it('resumes only unfinished products', async () => {

@@ -181,6 +181,16 @@ describe('the day', () => {
     expect(text()).not.toContain('因预算未跑')
   })
 
+  it('says automatic updates are paused, on today’s brief only (M3.9)', async () => {
+    await show(view([finding('f1', 'p1')]), { state: { ...shellState, autoPaused: true } })
+    const line = document.querySelector('.op-paused')
+    expect(line?.textContent).toBe('自动更新已暂停，在「设置」里恢复。')
+    expect(line?.getAttribute('data-export')).toBe('omit')
+    unmount()
+    await show(view([finding('f1', 'p1')]), { state: { ...shellState, autoPaused: false } })
+    expect(document.querySelector('.op-paused')).toBeNull()
+  })
+
   it('offers no step back when there is no earlier brief', async () => {
     await show(view([finding('f1', 'p1')]))
     expect(all('.op-day-nav > button').map(button => button.textContent)).toEqual(['全部已读'])

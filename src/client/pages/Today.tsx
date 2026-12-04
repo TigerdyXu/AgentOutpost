@@ -215,6 +215,7 @@ export function Today(): ReactNode {
       </div>
     </header>
     {problem && <p className="op-day-problem" role="alert">{problem}</p>}
+    {state?.autoPaused && !past && <p className="op-day-note op-paused" role="status" data-export="omit">{t('today.paused')}</p>}
     {/* 「上周回顾已出」 (M3.4): on the day a recap's paragraph was written, quiet day or not. */}
     {view && view.recaps.length > 0 && <p className="op-recaps-out">{t('today.recaps')}{view.recaps.map((r, i) => <span key={r.trackId}>{i > 0 && t('today.list')}
       <button type="button" className="op-link" data-export="keep" onClick={() => { navigate({ page: 'recap', trackId: r.trackId, week: r.week }) }}>{r.track}</button></span>)}</p>}

@@ -122,6 +122,21 @@ describe('the browser fallback', () => {
     expect(section().textContent).toBe('Every product is updated every day: quiet products resting is turned off.Turn on')
   })
 
+  it('says whether Outpost updates on its own, pauses and resumes it, and stands out while paused (M3.9)', async () => {
+    const api = stubApi({ 'POST autoPause': { ok: true } })
+    const { refresh } = await mount(<Settings />, { state: state({ browserAvailable: true, runTime: '02:00' }) })
+    const section = () => document.querySelectorAll('.op-browser')[3]!
+    expect(section().textContent).toBe('每天 02:00 自动更新。暂停')
+    expect(section().getAttribute('data-plain')).toBe('')
+    await click(section().querySelector('button')!)
+    expect(api.requests.filter(r => r.method === 'POST').map(r => [r.path, r.body])).toEqual([['autoPause', { on: true }]])
+    expect(refresh).toHaveBeenCalled()
+    unmount()
+    await mount(<Settings />, { state: state({ browserAvailable: true, autoPaused: true }), t: tEn })
+    expect(section().textContent).toBe('Automatic updates are paused: no daily updates, checks, briefs, maps, weekly suggestions, topic updates or recaps start on their own; "Update now" still works.Resume')
+    expect(section().hasAttribute('data-plain')).toBe(false)
+  })
+
   it('says whether other chats can look Outpost up, and switches it, in no warning colours (M3.1)', async () => {
     const api = stubApi({ 'POST lookup': { ok: true } })
     const { refresh } = await mount(<Settings />, { state: state({ browserAvailable: true }) })

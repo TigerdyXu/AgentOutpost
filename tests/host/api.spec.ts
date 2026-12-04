@@ -2104,6 +2104,16 @@ describe('the track page (M2.1)', () => {
     expect((await host.call('POST', 'quietRest', { on: 1 })).status).toBe(400)
   })
 
+  it('pauses and resumes Outpost’s automatic work, and says which in the state (M3.9)', async () => {
+    expect(ok(await host.call('GET', 'state')).json<ApiResponse<'GET state'>>().autoPaused).toBe(false)
+    ok(await host.call('POST', 'autoPause', { on: true }))
+    expect(repo.getSetting('autoPaused')).toBe(true)
+    expect(ok(await host.call('GET', 'state')).json<ApiResponse<'GET state'>>().autoPaused).toBe(true)
+    ok(await host.call('POST', 'autoPause', { on: false }))
+    expect(repo.getSetting('autoPaused')).toBeUndefined()
+    expect((await host.call('POST', 'autoPause', { on: 'yes' })).status).toBe(400)
+  })
+
   it('lists every day’s brief, newest first, with what it still shows and how much is unread (M3.5)', async () => {
     addProduct('p1', 'Cursor')
     const unread = addFinding('p1', {}, '2026-11-24')
