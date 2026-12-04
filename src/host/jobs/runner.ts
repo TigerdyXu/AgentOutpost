@@ -11,7 +11,7 @@
  * local or subscription model costs ¥0 and takes nothing from the budget.
  */
 import { localDate } from '../../core/calendar.ts'
-import { canSpend, costOf, type PriceTable } from '../../core/cost.ts'
+import { addedUsage, canSpend, costOf, type PriceTable } from '../../core/cost.ts'
 import { modelFor, type Billing, type ModelRef, type ModelSettings } from '../../core/models.ts'
 import type { Id, Run, RunKind, RunStatus, Usage } from '../../core/types.ts'
 import type { Repo } from '../../store/repo.ts'
@@ -292,10 +292,7 @@ export class JobRunner {
   private async round(runId: Id, priced: { model: ModelRef | null; at: Date }, used: Usage, send: (signal: AbortSignal) => Promise<SessionOutcome>): Promise<SessionOutcome> {
     for (let retry = 0; ; retry++) {
       const outcome = await this.attempt(send)
-      used.inputTokens += outcome.usage.inputTokens
-      used.outputTokens += outcome.usage.outputTokens
-      used.cacheReadTokens += outcome.usage.cacheReadTokens
-      used.searches = (used.searches ?? 0) + (outcome.usage.searches ?? 0)
+      Object.assign(used, addedUsage(used, outcome.usage))
       this.repo.updateRun(runId, { usage: { ...used }, costYuan: costOf(used, this.settings().pricesOf(priced.model, priced.at)) })
       if (!isTransient(outcome)) return outcome
       if (retry >= TRANSIENT_RETRIES) return { ...outcome, error: say('retried', { reason: outcome.error ?? '', count: retry }) }

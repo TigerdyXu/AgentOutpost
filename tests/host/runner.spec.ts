@@ -308,6 +308,18 @@ describe('sessions', () => {
     expect(repo.spentOn(TODAY, 'p1')).toBe(5.5488)
   })
 
+  it('records the Search API searches of every round, and their cost (¥0.005 each)', async () => {
+    driver.script['outpost-daily-'] = async r => {
+      if (r.kind === 'run') return completed({ inputTokens: 1_000_000, apiSearches: 12 })
+      await r.done()
+      return completed({ outputTokens: 0, apiSearches: 3 })
+    }
+    const run = await runner.session('daily', { productId: 'p1' }, build)
+
+    expect(run.usage).toEqual({ inputTokens: 1_000_000, outputTokens: 0, cacheReadTokens: 0, apiSearches: 15 })
+    expect(run.costYuan).toBe(2.075) // 1 × 2, and 15 × 0.005
+  })
+
   it('prices a run as a whole at the time it started, even when a round ends later', async () => {
     const asked: Date[] = []
     settings = { ...settings, pricesOf: (_model, at) => { asked.push(at); return PRICES } }

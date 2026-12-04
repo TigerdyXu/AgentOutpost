@@ -608,16 +608,17 @@ describe('models', () => {
 
       other.driver.chatUses('outpost-followup-abcd1234', { inputTokens: 1_000_000 }) // peak: ¥2
       other.driver.chatUses('outpost-followup-abcd1234', { searches: 1 }) // peak: 8,000 × 2 + 800 × 8 → ¥0.0224
+      other.driver.chatUses('outpost-followup-abcd1234', { apiSearches: 2 }) // ¥0.005 each, at any hour → ¥0.01
       other.clock.set(new Date('2026-11-27T12:30:00+08:00'))
       other.driver.chatUses('outpost-followup-abcd1234', { outputTokens: 1_000_000 }) // off-peak: ¥8 / 2
       other.driver.chatUses('outpost-research-zzz', { inputTokens: 1_000_000 }) // not a chat of a run: ignored
 
       expect(rt.repo.getRun(chat.id)).toMatchObject({
-        usage: { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 0, searches: 1 },
-        costYuan: 6.0224,
+        usage: { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 0, searches: 1, apiSearches: 2 },
+        costYuan: 6.0324,
         status: 'done',
       })
-      expect(rt.repo.spentOn('2026-11-27')).toBe(6.0224) // it counts towards the day's spending
+      expect(rt.repo.spentOn('2026-11-27')).toBe(6.0324) // it counts towards the day's spending
     } finally {
       await rt.stop()
       other.cleanup()

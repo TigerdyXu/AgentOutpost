@@ -11,7 +11,7 @@ import { chmodSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { OutpostConfig } from '../config.ts'
 import { localDate } from '../core/calendar.ts'
-import { costOf, pricesAt, pricesFor } from '../core/cost.ts'
+import { addedUsage, costOf, pricesAt, pricesFor } from '../core/cost.ts'
 import { billingOf, modelFor, onDeepSeek, type Billing, type ModelRef } from '../core/models.ts'
 import type { Axes, Id, Landscape, TopicVersion, Usage } from '../core/types.ts'
 import { openDb, lockDataDir, type Db } from '../store/db.ts'
@@ -457,12 +457,7 @@ export class Runtime {
   private chargeChat(sessionId: string, used: Usage): void {
     const run = this.repo.runOfSession(sessionId)
     if (!run || run.kind !== 'followup') return
-    const total: Usage = {
-      inputTokens: run.usage.inputTokens + used.inputTokens,
-      outputTokens: run.usage.outputTokens + used.outputTokens,
-      cacheReadTokens: run.usage.cacheReadTokens + used.cacheReadTokens,
-      searches: (run.usage.searches ?? 0) + (used.searches ?? 0),
-    }
+    const total = addedUsage(run.usage, used)
     const cost = costOf(used, this.pricesOf(modelFor('followup', this.settings()), this.clock.now()))
     this.repo.updateRun(run.id, { usage: total, costYuan: Math.round((run.costYuan + cost) * 10_000) / 10_000 })
   }

@@ -28,6 +28,24 @@ export const SEARCH_TOKENS = { inputTokens: 8000, outputTokens: 800 } as const
 export const SEARCH_API_YUAN = 0.005
 
 /**
+ * `total` and `more` added up, every count of `Usage` (the searches of both kinds too): the one way usage is summed, so a
+ * count added to `Usage` later is not dropped on the way to the run (M3.7's Search API searches were, until M3.8).
+ * A search count neither has stays out.
+ */
+export function addedUsage(total: Usage, more: Partial<Usage>): Usage {
+  const sum: Usage = {
+    inputTokens: total.inputTokens + (more.inputTokens ?? 0),
+    outputTokens: total.outputTokens + (more.outputTokens ?? 0),
+    cacheReadTokens: total.cacheReadTokens + (more.cacheReadTokens ?? 0),
+  }
+  for (const key of ['searches', 'apiSearches'] as const) {
+    const count = (total[key] ?? 0) + (more[key] ?? 0)
+    if (count) sum[key] = count
+  }
+  return sum
+}
+
+/**
  * Cost in yuan of one usage record, rounded to 4 decimals. `inputTokens` is the input that missed the cache; each search
  * on the legacy route adds `SEARCH_TOKENS` of uncached input and output (at the model's prices); each Search API search
  * adds `SEARCH_API_YUAN`, at any hour, even on a free model (DeepSeek bills it).

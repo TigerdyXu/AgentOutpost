@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canSpend, costOf, offPeak, pricesAt, pricesFor, SEARCH_TOKENS, type PriceTable } from '../../src/core/cost.ts'
+import { addedUsage, canSpend, costOf, offPeak, pricesAt, pricesFor, SEARCH_TOKENS, type PriceTable } from '../../src/core/cost.ts'
 
 // Yuan per million tokens.
 const prices: PriceTable = { inputPerMTok: 2, outputPerMTok: 8, cacheReadPerMTok: 0.5 }
@@ -56,6 +56,15 @@ describe('costOf with searches', () => {
 
   it('counts no searches when the record has none (runs stored before searches were counted)', () => {
     expect(costOf(usage(1_000_000, 0, 0), prices)).toBe(2)
+  })
+})
+
+describe('addedUsage', () => {
+  it('adds every count, the Search API searches too, and leaves out counts neither has', () => {
+    const total = { inputTokens: 10, outputTokens: 2, cacheReadTokens: 100, apiSearches: 3 }
+    expect(addedUsage(total, { inputTokens: 5, searches: 1, apiSearches: 4 })).toEqual({ inputTokens: 15, outputTokens: 2, cacheReadTokens: 100, searches: 1, apiSearches: 7 })
+    expect(addedUsage({ inputTokens: 1, outputTokens: 1, cacheReadTokens: 0 }, { outputTokens: 1 })).toStrictEqual({ inputTokens: 1, outputTokens: 2, cacheReadTokens: 0 })
+    expect(total).toEqual({ inputTokens: 10, outputTokens: 2, cacheReadTokens: 100, apiSearches: 3 }) // not changed
   })
 })
 
