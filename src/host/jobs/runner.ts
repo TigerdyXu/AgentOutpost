@@ -12,7 +12,7 @@
  */
 import { localDate } from '../../core/calendar.ts'
 import { addedUsage, canSpend, costOf, type PriceTable } from '../../core/cost.ts'
-import { modelFor, type Billing, type ModelRef, type ModelSettings } from '../../core/models.ts'
+import { CLAUDE_SESSION_PREFIX, isClaudeCode, modelFor, type Billing, type ModelRef, type ModelSettings } from '../../core/models.ts'
 import type { Id, Run, RunKind, RunStatus, Usage } from '../../core/types.ts'
 import type { Repo } from '../../store/repo.ts'
 import type { Clock, IconFetcher, SessionDriver, SessionOutcome, SessionSpec, ToolSpec } from '../ports.ts'
@@ -244,7 +244,8 @@ export class JobRunner {
       let done = false
       plan = build(id)
       const tools = plan.tools(() => { done = true })
-      const sessionId = `outpost-${run.kind}-${id.slice(0, 8)}`
+      // On Claude Code the session is named apart (M3.10): it is not DSH's, nothing to open or archive there.
+      const sessionId = `${isClaudeCode(model) ? CLAUDE_SESSION_PREFIX : 'outpost-'}${run.kind}-${id.slice(0, 8)}`
       const started = this.clock.now()
       this.repo.updateRun(id, { status: 'running', startedAt: started.toISOString(), sessionId })
       opened = sessionId

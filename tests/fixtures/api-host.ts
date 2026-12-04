@@ -13,6 +13,7 @@ import { vi } from 'vitest'
 import { Config, type OutpostConfig } from '../../src/config.ts'
 import type { ModelClient } from '../../src/host/ports.ts'
 import { Runtime } from '../../src/host/runtime.ts'
+import type { ClaudeLogin } from '../../src/host/claude-code/env.ts'
 import { FakeDriver, usage } from './fake-driver.ts'
 import { manualClock, type When } from './manual-clock.ts'
 
@@ -65,8 +66,14 @@ export function apiHost(options: { now?: When; config?: (dataDir: string) => Out
   const icons = { fetch: vi.fn(async (_productId: string, _candidates: string[]) => null as string | null) }
   const config = options.config?.(dataDir) ?? Config({ dataDir })
 
+  /** Claude Code on this host (M3.10): where `claude` is (null: not there) and what its login says. */
+  const claude = {
+    find: vi.fn((): string | null => '/Users/me/.local/bin/claude'),
+    status: vi.fn(async (_path: string): Promise<ClaudeLogin> => ({ loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'team', expiresAt: '2026-12-19T18:16:49.120Z' })),
+  }
+
   /** A runtime on this host (not started); `browserInstalled`: whether the browser packages are there (by default not). */
-  const create = (browserInstalled = false) => new Runtime(ctx as never, config, { driver, model: { complete }, clock: clock.clock, icons, browserInstalled: () => browserInstalled })
+  const create = (browserInstalled = false) => new Runtime(ctx as never, config, { driver, model: { complete }, clock: clock.clock, icons, browserInstalled: () => browserInstalled, claude })
 
   /**
    * Sends `METHOD /outpost/api/<path>` with an optional JSON body (a string is sent as is). A change (anything but GET) is
@@ -88,7 +95,7 @@ export function apiHost(options: { now?: When; config?: (dataDir: string) => Out
   }
 
   return {
-    dir, dataDir, ctx, routes, logger, services, llm, agentDefaultModel, clock, driver, complete, icons, config, create, call,
+    dir, dataDir, ctx, routes, logger, services, llm, agentDefaultModel, clock, driver, complete, icons, config, create, call, claude,
     /** From now on DSH reports the preset `id` broken with `reason`; null makes it compose again. */
     breakPreset: (id: string, reason: string | null = `${id}: Cannot find package`) => {
       if (reason === null) brokenPresets.delete(id)

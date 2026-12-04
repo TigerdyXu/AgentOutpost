@@ -235,6 +235,13 @@ describe('opening a session', () => {
     return { access: { catalog, open } as unknown as NonNullable<Shell['sessions']>, open, refresh }
   }
 
+  it('shows a run on Claude Code at ¥0 with what it would cost at API prices, and has no DSH session to open (M3.10)', async () => {
+    await show([run('r3', 'p1', 'done', { costYuan: 0, usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, claudeUsd: 0.4216 }, productName: '豆包·小豆', sessionId: 'claude-daily-r3' })])
+    const row = rowOf('豆包·小豆')
+    expect(row.querySelector('.op-run-cost')?.getAttribute('title')).toBe('用的是 Claude Code：约合 API 价 $0.42，算在你的 Claude 计划用量里，前哨不花钱')
+    expect(row.querySelector('.op-run-open')?.tagName).toBe('DIV')
+  })
+
   it('opens the run session when a row is clicked', async () => {
     const { access, open } = sessionsOf(['outpost-daily-r1'])
     await show([

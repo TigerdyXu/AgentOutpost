@@ -7,6 +7,18 @@
 /** One model of one DSH provider, as `ctx.llm` routes it. */
 export interface ModelRef { provider: string; model: string }
 
+/**
+ * The provider id of Claude Code (M3.10): the user's own `claude` command, on the login it keeps (their Claude plan). Not
+ * a provider of DSH: Outpost runs it itself (src/host/claude-code/). Its models are Claude Code's names (`sonnet`…).
+ */
+export const CLAUDE_CODE = 'claude-code'
+
+/** Research sessions on Claude Code are named `claude-<kind>-<run>`, apart from DSH's `outpost-…`: DSH has nothing to open or archive for them. */
+export const CLAUDE_SESSION_PREFIX = 'claude-'
+
+/** Whether `ref` is a model of Claude Code rather than one of DSH. */
+export const isClaudeCode = (ref: ModelRef | null | undefined): boolean => ref?.provider === CLAUDE_CODE
+
 /** What a model is used for. Recommendations, baselines and daily updates are all `research`. */
 export type ModelRole = 'research' | 'verify' | 'brief' | 'followup'
 
@@ -31,7 +43,9 @@ const OWN: Record<Exclude<ModelRole, 'research'>, Exclude<keyof ModelSettings, '
  * leaves out (`undefined`, as Schemastery keeps it) counts as null.
  */
 export function modelFor(role: ModelRole, s: ModelSettings): ModelRef | null {
-  return (role === 'research' ? null : s[OWN[role]]) ?? s.model ?? null
+  const ref = (role === 'research' ? null : s[OWN[role]]) ?? s.model ?? null
+  // A 追问 chat is a chat of DSH, which runs only DSH's models: with Claude Code it gets DSH's default model.
+  return role === 'followup' && isClaudeCode(ref) ? null : ref
 }
 
 /** How a model's use is paid: by the token (Outpost's price table), or not by the token at all (counted as ¥0). */
@@ -54,6 +68,6 @@ export function onDeepSeek(provider: string): boolean {
  */
 export function billingOf(provider: string, providerName?: string): Billing {
   if (LOCAL.test(provider) || (providerName !== undefined && LOCAL.test(providerName))) return 'local'
-  if (provider === 'anthropic') return 'subscription'
+  if (provider === 'anthropic' || provider === CLAUDE_CODE) return 'subscription'
   return 'metered'
 }

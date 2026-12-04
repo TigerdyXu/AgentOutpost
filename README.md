@@ -52,6 +52,8 @@ curl -fsSL https://raw.githubusercontent.com/TigerdyXu/AgentOutpost/master/insta
 
 **12. 在别的对话里问。** 在 DeepSeek Harness 里随便开一个对话，问「前哨里小豆的商业化怎么样」「Personal Agent 赛道里谁在收费」，AI 会用 `outpost_lookup` 查前哨的资料，按核查过的档案和出处回答，并说明截至哪天。只读，不花前哨的钱；不想让其他对话看到，在前哨的「设置」里关掉。
 
+**13. 用你自己的 Claude Code 跑研究。** 装了 [Claude Code](https://code.claude.com) 并登录了自己的 Claude 计划，就可以在「设置 → 模型」里给研究、核查、哨报选「Claude Code」（Sonnet / Opus / Haiku）：前哨调用你本机的 `claude`，用它自己保存的登录，用量算在你的计划里，前哨不花钱，也不碰你的登录凭据。「设置」顶上会显示登录的计划和到期日。追问还是用桌面版的模型。
+
 界面语言跟着 DeepSeek Harness 的设置走（设置 → 通用 → 语言）：中文或英文，其他语言显示英文。AI 写的档案、发现和哨报总结是中文。
 
 <img src="docs/images/add-product.png" width="760" alt="添加产品">

@@ -5,6 +5,7 @@
  * list is read every 5 s, every 2 s while a run is queued or running, and a running run's time counts up on its own every
  * second.
  */
+import { CLAUDE_SESSION_PREFIX } from '../../core/models.ts'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { Product } from '../../core/types.ts'
@@ -157,6 +158,7 @@ function RunItem({ run, now, trackName, product, redone, reload }: {
       <span className="op-run-cost" title={[
         run.usage.searches ? counted(t, 'runs.searches', { count: run.usage.searches }) : '',
         run.usage.apiSearches ? counted(t, 'runs.apiSearches', { count: run.usage.apiSearches }) : '',
+        run.usage.claudeUsd ? t('runs.claudeUsd', { usd: run.usage.claudeUsd.toFixed(2) }) : '',
       ].filter(Boolean).join('\n') || undefined}>
         {run.costYuan > 0 ? costText(t, run.costYuan) : t('runs.none')}
       </span>
@@ -164,7 +166,8 @@ function RunItem({ run, now, trackName, product, redone, reload }: {
   </>
   return <li className="op-run" data-status={shown} data-kind={run.kind}>
     <div className="op-run-line">
-      {run.sessionId
+      {/* A session on Claude Code (M3.10) is not DSH's: nothing to open there. */}
+      {run.sessionId && !run.sessionId.startsWith(CLAUDE_SESSION_PREFIX)
         ? <button type="button" className="op-run-open" title={t('runs.open')} aria-busy={busy === 'open' || undefined} onClick={() => { void open() }}>{cells}</button>
         : <div className="op-run-open">{cells}</div>}
       <div className="op-run-act">

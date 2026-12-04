@@ -320,6 +320,18 @@ describe('sessions', () => {
     expect(run.costYuan).toBe(2.075) // 1 × 2, and 15 × 0.005
   })
 
+  it('names a session on Claude Code apart, and keeps what it would cost at API prices beside its ¥0 (M3.10)', async () => {
+    settings.model = { provider: 'claude-code', model: 'sonnet' }
+    // As the runtime has it: Claude Code is the user's plan (billingOf), priced at nothing (pricesFor).
+    settings.billingFor = model => model?.provider === 'claude-code' ? 'subscription' : 'metered'
+    settings.pricesOf = model => model?.provider === 'claude-code' ? { inputPerMTok: 0, outputPerMTok: 0, cacheReadPerMTok: 0 } : PRICES
+    driver.script['claude-daily-'] = async r => { await r.done(); return completed({ inputTokens: 1_000_000, outputTokens: 10_000, claudeUsd: 0.42 }) }
+    const run = await runner.session('daily', { productId: 'p1' }, build)
+    expect(run.sessionId).toMatch(/^claude-daily-[0-9a-f]{8}$/)
+    expect(run.usage.claudeUsd).toBe(0.42)
+    expect(run.costYuan).toBe(0)
+  })
+
   it('prices a run as a whole at the time it started, even when a round ends later', async () => {
     const asked: Date[] = []
     settings = { ...settings, pricesOf: (_model, at) => { asked.push(at); return PRICES } }

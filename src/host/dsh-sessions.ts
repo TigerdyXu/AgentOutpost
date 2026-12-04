@@ -26,7 +26,7 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { Workspace } from '@deepseek-ai/dsh-workspace'
 import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
-import { z } from 'zod'
+import { jsonObject, toolParameters } from './tool-json.ts'
 import type { Usage } from '../core/types.ts'
 import type { SessionDriver, SessionOutcome, SessionSpec, ToolSpec } from './ports.ts'
 import { say } from '../core/messages.ts'
@@ -188,16 +188,6 @@ export async function chooseResearchPreset(ctx: Context): Promise<ResearchPreset
 }
 
 /**
- * The JSON Schema the model sees for a tool's arguments. It describes what the tool accepts (`io: 'input'`): a field with a
- * default is optional, a `.nullish()` one may be null or left out. DSH does not check arguments against it (only `execute`
- * does, with readable errors); it only guides the model. It is copied to plain JSON: zod adds a hidden `~standard` key, and
- * DSH refuses such an object where it copies tool schemas losslessly (`tools.schemas()`, used by code-execution mode).
- */
-export function toolParameters(schema: z.ZodType): Record<string, unknown> {
-  return JSON.parse(JSON.stringify(z.toJSONSchema(schema, { io: 'input' }))) as Record<string, unknown>
-}
-
-/**
  * Adds one model call's token accounting, as DSH reports it, to `total`. DSH counts input disjointly (`TokenUsage` in
  * `@deepseek-ai/dsh-llm`): `inputTokens` is the input that missed the cache, `cacheReadTokens` the input read from it, and
  * `cacheWriteTokens` the input written to it, which is billed as a miss. So nothing is subtracted.
@@ -279,15 +269,6 @@ function abortable<T>(work: Promise<T>, signal: AbortSignal | undefined, late?: 
   })
 }
 
-/**
- * `value` as a plain JSON object: DSH refuses a tool value that does not survive JSON intact (an `undefined` property, a
- * `Date`, an object without the plain prototype), and checks it against the declared object schema.
- */
-function jsonObject(value: unknown): Record<string, unknown> {
-  const json: unknown = value === undefined ? null : JSON.parse(JSON.stringify(value))
-  return json !== null && typeof json === 'object' && !Array.isArray(json) ? json as Record<string, unknown> : { result: json }
-}
-
 /** A tool of Outpost as DSH registers it: the arguments go to `execute` as the model sent them, the answer back as JSON text. */
 function definitionOf(spec: ToolSpec): ToolDefinition {
   const { title } = spec
@@ -321,6 +302,8 @@ function outcomeOf(reason: TurnEndReason, usage: Usage): SessionOutcome {
       return { reason: 'error', usage, error: `The turn ended in a way Outpost does not know: ${(reason as { kind: string }).kind}` }
   }
 }
+
+export { toolParameters }
 
 export class DshSessionDriver implements SessionDriver {
   /** The tools of each session, by id, until it is archived. */

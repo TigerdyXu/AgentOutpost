@@ -54,6 +54,8 @@ You need:
 
 **12. Ask from any chat.** In any chat of DeepSeek Harness, ask "what does Outpost have on 小豆's business model?" or "who charges in the Personal Agent track?": the AI looks it up with `outpost_lookup` and answers from the checked dossiers and their sources, saying as of which day. It only reads and costs Outpost nothing; to keep other chats from seeing Outpost, turn it off in Outpost's Settings.
 
+**13. Research on your own Claude Code.** With [Claude Code](https://code.claude.com) installed and signed in to your own Claude plan, pick "Claude Code" (Sonnet / Opus / Haiku) for research, checks and the brief in Settings → Models: Outpost runs your own `claude`, on the login it keeps, so it uses your plan and Outpost pays nothing, without ever touching your credentials. Settings shows the plan and when the login runs out. Ask more chats keep using the Desktop's models.
+
 <img src="docs/images/add-product.png" width="760" alt="Add product">
 
 ## Cost

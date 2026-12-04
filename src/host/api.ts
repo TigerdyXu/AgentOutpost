@@ -13,7 +13,7 @@ import { localDate, shiftDate } from '../core/calendar.ts'
 import { say } from '../core/messages.ts'
 import { DEFAULT_DIMENSIONS, slugDimension } from '../core/dimensions.ts'
 import { FOLLOWED, hasNameKey, nameKey } from '../core/identity.ts'
-import type { Billing, ModelRef } from '../core/models.ts'
+import { CLAUDE_CODE, type Billing, type ModelRef } from '../core/models.ts'
 import type {
   Axes, Brief, Candidate, CardVersion, Dimension, DimensionKey, Facts, Finding, Id, Landscape, Note, Placement, Product, ProductStatus, Run, RunStatus, Source, Topic, TopicCadence, TopicVersion, Track,
 } from '../core/types.ts'
@@ -33,6 +33,7 @@ import { QUERY_MAX, search, type SearchResults } from './search.ts'
 import { composeRecap, weekStart, writeRecap, type RecapView } from './jobs/recap.ts'
 import { QUIET_REST_OFF, restingOn } from './jobs/rest.ts'
 import { AUTO_PAUSED } from './scheduler.ts'
+import type { ClaudeLogin } from './claude-code/env.ts'
 import { LAST_COMPLETED } from './scheduler.ts'
 import { UI_LANGUAGE } from './titles.ts'
 import { startRecommendation } from './jobs/recommend.ts'
@@ -81,6 +82,11 @@ export interface StateView {
   quietRestOff: boolean
   /** Outpost's automatic work is paused on 设置 (M3.9): nothing starts on its own until it is resumed. */
   autoPaused: boolean
+  /**
+   * Claude Code (M3.10), when research, the check or the brief runs on it, else null: whether `claude` is there, and its
+   * login (null when it could not be asked). Never the email or the organization.
+   */
+  claudeCode: { found: boolean; login: ClaudeLogin | null } | null
   /** Neither research preset can compose a session (`Runtime.researchPreset`): no research runs at all until it is fixed. */
   researchBroken: boolean
   /** The data directory in use (database, icons, working files), for 设置 to show; it cannot be changed while Outpost runs. */
@@ -395,6 +401,18 @@ export type RouteParams<K extends keyof Api> = Params<Path<K>>
 /** What a caller passes for a route: its params, and its `query` and `body` if it has them. */
 export type ApiRequest<K extends keyof Api> = RouteParams<K> & Omit<Api[K], 'response'>
 export type ApiResponse<K extends keyof Api> = Api[K]['response']
+
+/**
+ * Claude Code as a group of 设置's model lists (M3.10): the user's own `claude`, on their Claude plan (¥0 to Outpost), with
+ * the models Claude Code names; a note instead when `claude` is not there (it can still be chosen; its runs then fail).
+ */
+export function claudeCodeGroup(found: boolean): ModelsView['groups'][number] {
+  return {
+    provider: CLAUDE_CODE, name: 'Claude Code', billing: 'subscription',
+    models: [{ id: 'sonnet', name: 'Sonnet' }, { id: 'opus', name: 'Opus' }, { id: 'haiku', name: 'Haiku' }],
+    error: found ? null : say('claudeMissing'),
+  }
+}
 
 // ---- limits ----
 
@@ -795,6 +813,7 @@ export function createApi(rt: Runtime): (route: string, req: ApiRequestParts) =>
         lookupOff: rt.lookupTurnedOff(),
         quietRestOff: !restingOn(repo),
         autoPaused: repo.getSetting<boolean>(AUTO_PAUSED) === true,
+        claudeCode: await rt.claudeCode(),
         researchBroken: preset === null,
         dataDir: rt.dataDir,
       }
@@ -1230,7 +1249,7 @@ export function createApi(rt: Runtime): (route: string, req: ApiRequestParts) =>
       return startFollowup({ repo, driver: rt.driver, clock: rt.clock, icons: rt.icons, settings: () => rt.settings() }, findingId)
     },
 
-    'GET models': async () => ({ groups: await listModelGroups(rt.ctx.llm), defaultModel: rt.defaultModel() }),
+    'GET models': async () => ({ groups: [...await listModelGroups(rt.ctx.llm), claudeCodeGroup(rt.claudeFound())], defaultModel: rt.defaultModel() }),
 
     'GET search': ({ query }) => {
       const q = String(query.q ?? '').trim()

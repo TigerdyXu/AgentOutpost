@@ -12,12 +12,17 @@ import { join } from 'node:path'
 import type { OutpostConfig } from '../config.ts'
 import { localDate } from '../core/calendar.ts'
 import { addedUsage, costOf, pricesAt, pricesFor } from '../core/cost.ts'
-import { billingOf, modelFor, onDeepSeek, type Billing, type ModelRef } from '../core/models.ts'
+import { billingOf, isClaudeCode, modelFor, onDeepSeek, type Billing, type ModelRef } from '../core/models.ts'
 import type { Axes, Id, Landscape, TopicVersion, Usage } from '../core/types.ts'
 import { openDb, lockDataDir, type Db } from '../store/db.ts'
 import { Repo } from '../store/repo.ts'
 import { createApi } from './api.ts'
 import { SystemClock } from './clock.ts'
+import { ClaudeCodeDriver } from './claude-code/driver.ts'
+import { askStatus, claudeEnv, findClaude, type ClaudeLogin } from './claude-code/env.ts'
+import { McpEndpoint } from './claude-code/mcp.ts'
+import { ClaudeCodeModelClient } from './claude-code/model.ts'
+import { RoutingModelClient, RoutingSessionDriver } from './claude-code/routing.ts'
 import { DshModelClient } from './dsh-model.ts'
 import {
   chooseResearchPreset, DshSessionDriver, profileBrowserProvider, researchPresetRuns, type AgentPresets, type ResearchPresetChoice,
@@ -58,7 +63,12 @@ export interface RuntimeParts {
   icons?: IconFetcher
   /** Whether the browser packages are installed in the profile (`browserPackagesInstalled`); tests say. */
   browserInstalled?: () => boolean
+  /** Where `claude` is and what its login says (M3.10; `findClaude`, `askStatus`); tests say. */
+  claude?: { find?: () => string | null; status?: (path: string) => Promise<ClaudeLogin> }
 }
+
+/** How long Claude Code's login, as asked, is taken to hold before it is asked again (设置 polls the state). */
+export const CLAUDE_LOGIN_TTL_MS = 5 * 60_000
 
 /** Everything a run and the scheduler read from the configuration, read anew on each use. */
 export type Settings = RuntimeSettings & SchedulerSettings
@@ -79,6 +89,10 @@ export class Runtime {
   readonly clock: Clock
   readonly driver: SessionDriver
   readonly model: ModelClient
+  /** Where Claude Code reaches Outpost's tools (M3.10); closed when Outpost stops. */
+  private readonly claudeEndpoint: McpEndpoint
+  /** Claude Code's login as last asked (`claudeCode`), and when. */
+  private claudeLogin: { at: number; login: Promise<ClaudeLogin | null> } | null = null
   readonly icons: IconFetcher
   readonly runner: JobRunner
   readonly scheduler: Scheduler
@@ -105,7 +119,7 @@ export class Runtime {
    * Takes the data directory: makes it (and `icons/`, `workspace/`) private, locks it, and opens the store.
    * @throws Error(`lockedMessage(dataDir)`) when another Outpost holds the directory; any other failure as it is.
    */
-  constructor(readonly ctx: Context, readonly config: OutpostConfig, parts: RuntimeParts = {}) {
+  constructor(readonly ctx: Context, readonly config: OutpostConfig, private readonly parts: RuntimeParts = {}) {
     this.dataDir = config.dataDir
     this.iconsDir = join(this.dataDir, 'icons')
     this.workspaceDir = join(this.dataDir, 'workspace')
@@ -132,8 +146,11 @@ export class Runtime {
     const log = (message: string) => this.log(message)
     this.clock = parts.clock ?? new SystemClock(error => this.log(`a timer failed: ${error instanceof Error ? error.stack ?? error.message : String(error)}`))
     this.repo = new Repo(this.db, () => this.clock.now())
-    this.driver = parts.driver ?? new DshSessionDriver(ctx, this.workspaceDir)
-    this.model = parts.model ?? new DshModelClient(ctx, () => modelFor('brief', this.settings()))
+    // Research on Claude Code (M3.10): the user's own `claude`, on its own login, in Outpost's workspace.
+    const claude = { command: () => { const file = findClaude(process.env); return file ? { file, args: [] } : null }, env: () => claudeEnv(process.env), cwd: this.workspaceDir }
+    this.claudeEndpoint = new McpEndpoint()
+    this.driver = parts.driver ?? new RoutingSessionDriver(new DshSessionDriver(ctx, this.workspaceDir), new ClaudeCodeDriver({ ...claude, endpoint: this.claudeEndpoint, log }))
+    this.model = parts.model ?? new RoutingModelClient(new DshModelClient(ctx, () => modelFor('brief', this.settings())), new ClaudeCodeModelClient(claude), () => modelFor('brief', this.settings()))
     this.icons = parts.icons ?? new NodeIconFetcher(this.iconsDir)
     this.browserInstalled = parts.browserInstalled ?? (() => browserPackagesInstalled((ctx as { baseUrl?: unknown }).baseUrl))
     this.runner = new JobRunner({ repo: this.repo, driver: this.driver, clock: this.clock, settings: () => this.settings(), log })
@@ -208,6 +225,28 @@ export class Runtime {
     catch { /* known by its id alone */ }
     return billingOf(route.provider, name)
   }
+
+  /**
+   * What 设置 shows of Claude Code (M3.10), when research, the check or the brief runs on it (else null): whether `claude`
+   * is there, and its login (asked at most every `CLAUDE_LOGIN_TTL_MS`; null when it could not be asked).
+   */
+  async claudeCode(): Promise<{ found: boolean; login: ClaudeLogin | null } | null> {
+    const s = this.settings()
+    if (!(['research', 'verify', 'brief'] as const).some(role => isClaudeCode(modelFor(role, s)))) return null
+    const file = this.claudePath()
+    if (!file) return { found: false, login: null }
+    const now = this.clock.now().getTime()
+    if (!this.claudeLogin || now - this.claudeLogin.at > CLAUDE_LOGIN_TTL_MS) {
+      const asking = (this.parts.claude?.status ?? (path => askStatus(path, claudeEnv(process.env))))(file)
+      this.claudeLogin = { at: now, login: asking.catch(() => null) }
+    }
+    return { found: true, login: await this.claudeLogin.login }
+  }
+
+  /** Whether `claude` is there to run (M3.10). */
+  claudeFound(): boolean { return this.claudePath() !== null }
+
+  private claudePath(): string | null { return (this.parts.claude?.find ?? (() => findClaude(process.env)))() }
 
   /** Today's local date, `YYYY-MM-DD`. */
   today(): string { return localDate(this.clock.now()) }
@@ -432,6 +471,7 @@ export class Runtime {
         await this.runner.idle() // what the scheduler's last steps started
       } finally {
         this.driver.close()
+        try { await this.claudeEndpoint.close() } catch (error) { this.log(`Outpost's tools for Claude Code could not be closed: ${messageOf(error)}`) }
         try { await this.browserPreset; await this.unregisterBrowserPreset?.() } catch (error) { this.log(`the browser preset could not be unregistered: ${messageOf(error)}`) }
         this.db.close()
         this.unlock()

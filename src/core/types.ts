@@ -94,7 +94,9 @@ export type RunStatus = 'queued' | 'running' | 'done' | 'failed' | 'skipped'
  * (the legacy route, priced by `SEARCH_TOKENS`); `apiSearches` (M3.7): searches through DeepSeek's Search API, billed
  * per request (`SEARCH_API_YUAN`).
  */
-export interface Usage { inputTokens: number; outputTokens: number; cacheReadTokens: number; searches?: number; apiSearches?: number }
+export interface Usage { inputTokens: number; outputTokens: number; cacheReadTokens: number; searches?: number; apiSearches?: number
+  /** What the work would have cost at Claude's API prices, in US dollars, as Claude Code reports it (M3.10): shown only, the plan pays. */
+  claudeUsd?: number }
 export interface Run { id: Id; kind: RunKind; date: string; trackId: Id | null; productId: Id | null; sessionId: string | null; status: RunStatus; startedAt: string | null; endedAt: string | null; usage: Usage; costYuan: number; error: string | null; progress: { done: number; total: number } | null
   /** What the user typed that the run is about (the name of a product to confirm, for `identify`), or null. */
   subject: string | null }

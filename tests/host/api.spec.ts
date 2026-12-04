@@ -295,6 +295,8 @@ describe('GET models', () => {
         { provider: 'deepseek-official', name: 'DeepSeek', billing: 'metered', models: [{ id: 'deepseek-flash', name: 'DeepSeek Flash' }, { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro' }], error: null },
         { provider: 'ollama', name: 'Ollama', billing: 'local', models: [], error: '读取失败' },
         { provider: 'anthropic', name: 'Anthropic', billing: 'subscription', models: [{ id: 'claude-sonnet-4-5', name: 'Claude Sonnet 4.5' }], error: null },
+        // The user's own Claude Code (M3.10), after DSH's providers.
+        { provider: 'claude-code', name: 'Claude Code', billing: 'subscription', models: [{ id: 'sonnet', name: 'Sonnet' }, { id: 'opus', name: 'Opus' }, { id: 'haiku', name: 'Haiku' }], error: null },
       ],
       // Only which model: the reasoning effort is DSH's business.
       defaultModel: { provider: 'ollama', model: 'qwen3:8b' },
@@ -304,7 +306,12 @@ describe('GET models', () => {
     host.ctx.agentDefaultModel.currentSelection.mockImplementation(() => { throw new Error('no default model') })
     const without = ok(await host.call('GET', 'models')).json<ApiResponse<'GET models'>>()
     expect(without.defaultModel).toBeNull()
-    expect(without.groups).toHaveLength(3)
+    expect(without.groups).toHaveLength(4)
+
+    // No `claude` on this machine: Claude Code is still listed, with a note why its runs would fail.
+    host.claude.find.mockReturnValue(null)
+    const missing = ok(await host.call('GET', 'models')).json<ApiResponse<'GET models'>>()
+    expect(missing.groups.at(-1)).toMatchObject({ provider: 'claude-code', error: '找不到 Claude Code（claude 命令）：装好并登录后再试' })
   })
 })
 
@@ -622,6 +629,43 @@ describe('the candidates of a track that other tracks already follow', () => {
       ['归档的', [], null],
       ['Kimi助手!', ['赛道A', '赛道C'], 'paused'],
     ])
+  })
+})
+
+describe('Claude Code in the state (M3.10)', () => {
+  const onClaude = async (find: string | null = '/Users/me/.local/bin/claude') => {
+    await rt.stop()
+    host.cleanup()
+    host = apiHost({ config: dataDir => Config({ dataDir, model: { provider: 'claude-code', model: 'sonnet' } }) })
+    host.claude.find.mockReturnValue(find)
+    rt = host.create()
+    rt.start()
+    repo = rt.repo
+  }
+  const state = async () => ok(await host.call('GET', 'state')).json<ApiResponse<'GET state'>>()
+
+  it('says nothing of Claude Code while no work runs on it', async () => {
+    expect((await state()).claudeCode).toBeNull()
+    expect(host.claude.status).not.toHaveBeenCalled()
+  })
+
+  it('says whether claude is there and how it is signed in, asking at most every five minutes, never its email', async () => {
+    await onClaude()
+    const first = await state()
+    expect(first.claudeCode).toEqual({ found: true, login: { loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'team', expiresAt: '2026-12-19T18:16:49.120Z' } })
+    expect(JSON.stringify(first)).not.toContain('@')
+    await state()
+    expect(host.claude.status).toHaveBeenCalledTimes(1)
+    expect(host.claude.status).toHaveBeenCalledWith('/Users/me/.local/bin/claude')
+    host.claude.status.mockResolvedValue({ loggedIn: false, authMethod: null, subscriptionType: null, expiresAt: null })
+    host.clock.set('2026-11-25T07:06')
+    expect((await state()).claudeCode).toEqual({ found: true, login: { loggedIn: false, authMethod: null, subscriptionType: null, expiresAt: null } })
+  })
+
+  it('says when claude is not there', async () => {
+    await onClaude(null)
+    expect((await state()).claudeCode).toEqual({ found: false, login: null })
+    expect(host.claude.status).not.toHaveBeenCalled()
   })
 })
 

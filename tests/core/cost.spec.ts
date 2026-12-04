@@ -66,6 +66,12 @@ describe('addedUsage', () => {
     expect(addedUsage({ inputTokens: 1, outputTokens: 1, cacheReadTokens: 0 }, { outputTokens: 1 })).toStrictEqual({ inputTokens: 1, outputTokens: 2, cacheReadTokens: 0 })
     expect(total).toEqual({ inputTokens: 10, outputTokens: 2, cacheReadTokens: 100, apiSearches: 3 }) // not changed
   })
+
+  it('adds what Claude Code reports a run would cost at API prices, without float dust (M3.10)', () => {
+    const one = addedUsage({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, claudeUsd: 0.1 }, { claudeUsd: 0.2 })
+    expect(one.claudeUsd).toBe(0.3)
+    expect(costOf(one, { inputPerMTok: 2, outputPerMTok: 8, cacheReadPerMTok: 0.04 })).toBe(0) // shown only, never priced in ¥
+  })
 })
 
 describe('offPeak / pricesAt', () => {

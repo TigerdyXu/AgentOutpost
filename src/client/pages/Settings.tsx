@@ -7,7 +7,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import type { ConfigPageForm } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
-import type { ModelsView } from '../../host/api.ts'
+import type { ModelsView, StateView } from '../../host/api.ts'
+import { localDate } from '../../core/calendar.ts'
+import { CLAUDE_CODE, isClaudeCode } from '../../core/models.ts'
 import { call, describeError } from '../api.ts'
 import type { OutpostKey, T } from '../locales.ts'
 import { useShell } from '../shell/context.ts'
@@ -189,6 +191,11 @@ function nameOf(view: ModelsView, ref: ModelRef): string {
  * no list, or DSH did not say its default.
  */
 function firstChoice(t: T, view: ModelsView | undefined, key: ModelKey, first: OutpostKey, research: string): string {
+  // A 追问 chat is a chat of DSH: with research on Claude Code (M3.10), it runs on DSH's default model, not on research's.
+  if (key === 'followupModel' && isClaudeCode(decodeRef(research))) {
+    const choice = t('settings.model.dshDefault')
+    return view?.defaultModel ? t('settings.model.withTarget', { choice, model: nameOf(view, view.defaultModel) }) : choice
+  }
   const target = key === 'model' ? view?.defaultModel : decodeRef(research) ?? view?.defaultModel
   return view && target ? t('settings.model.withTarget', { choice: t(first), model: nameOf(view, target) }) : t(first)
 }
@@ -367,7 +374,7 @@ function Editable({ t, form, models }: { t: T; form: ConfigPageForm; models: Mod
     <Section title={t('settings.section.model')}>
       <div className="op-model-rows">
         {MODEL_ROLES.map(([key, label, first]) => <ModelField key={key} label={t(label)} first={firstChoice(t, models.view, key, first, values.model)} value={values[key]}
-          groups={choicesOf(t, models.view, [saved[key], values[key]])} disabled={saving} onChange={value => { edit(key, value) }} />)}
+          groups={choicesOf(t, models.view, [saved[key], values[key]]).filter(group => key !== 'followupModel' || group.key !== CLAUDE_CODE)} disabled={saving} onChange={value => { edit(key, value) }} />)}
       </div>
       <ModelsStatus t={t} models={models} />
       <div className="op-model-notes">
@@ -519,6 +526,36 @@ function QuietRest({ t, off }: { t: T; off: boolean }): ReactNode {
   </section>
 }
 
+const PLANS: Record<string, string> = { team: 'Team', max: 'Max', pro: 'Pro', ultra: 'Ultra', enterprise: 'Enterprise', free: 'Free' }
+/** How many days ahead a login running out is worth a warning. */
+const LOGIN_WARN_DAYS = 10
+
+/**
+ * Claude Code, when research, the check or the brief runs on it (M3.10): that it runs on the user's own login and plan, and
+ * when that login runs out; a warning when it runs out within `LOGIN_WARN_DAYS`; an alert when `claude` is missing or not
+ * signed in (research fails then, and does not move to another model).
+ */
+function ClaudeStatus({ t, view, today }: { t: T; view: NonNullable<StateView['claudeCode']>; today: string }): ReactNode {
+  const login = view.login
+  if (!view.found || (login && !login.loggedIn)) {
+    return <section className="op-browser op-claude" data-broken="" role="alert"><span>{t(view.found ? 'settings.claude.loggedOut' : 'settings.claude.missing')}</span></section>
+  }
+  if (!login) return <section className="op-browser op-claude" data-plain="" role="status"><span>{t('settings.claude.unknown')}</span></section>
+  const plan = login.subscriptionType ? PLANS[login.subscriptionType] ?? login.subscriptionType : login.authMethod ?? 'Claude'
+  const date = login.expiresAt ? localDate(new Date(login.expiresAt)) : null
+  if (date && dayCount(today, date) <= LOGIN_WARN_DAYS) {
+    return <section className="op-browser op-claude" role="status"><span>{t('settings.claude.expiring', { date })}</span></section>
+  }
+  return <section className="op-browser op-claude" data-plain="" role="status">
+    <span>{date ? t('settings.claude.ok', { plan, date }) : t('settings.claude.okNoDate', { plan })}</span>
+  </section>
+}
+
+/** Days from `from` to `to`, both `YYYY-MM-DD`. */
+function dayCount(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
+}
+
 /** Whether Outpost works on its own each day (M3.9), with the switch to pause or resume it; paused stands out. */
 function AutoPause({ t, paused, runTime }: { t: T; paused: boolean; runTime: string }): ReactNode {
   const { refresh } = useShell()
@@ -543,6 +580,7 @@ export function Settings(): ReactNode {
   const { t, state, configForm } = useShell()
   return <div className="op-page op-settings">
     <h1 className="op-page-title">{t('nav.settings')}</h1>
+    {state?.claudeCode && <ClaudeStatus t={t} view={state.claudeCode} today={state.todayDate} />}
     {state && <BrowserFallback t={t} available={state.browserAvailable} missing={state.browserMissing} broken={state.researchBroken} off={state.browserOff} />}
     {state && <Lookup t={t} off={state.lookupOff} />}
     {state && <QuietRest t={t} off={state.quietRestOff} />}

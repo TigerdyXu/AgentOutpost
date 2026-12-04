@@ -137,6 +137,35 @@ describe('the browser fallback', () => {
     expect(section().hasAttribute('data-plain')).toBe(false)
   })
 
+  it('says research runs on the user’s own Claude login and plan, and warns before the login runs out (M3.10)', async () => {
+    const login = { loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'team', expiresAt: '2026-12-19T10:00:00.000Z' }
+    const section = () => document.querySelector('.op-claude')!
+    await mount(<Settings />, { state: state({ claudeCode: { found: true, login }, todayDate: '2026-11-25' }) })
+    expect(section().textContent).toBe('研究用 Claude Code：你自己的登录（Team），用量算在你的 Claude 计划里，前哨不花钱。登录 2026-12-19 到期。')
+    expect(section().getAttribute('data-plain')).toBe('')
+    expect(document.querySelectorAll('.op-browser')[0]).toBe(section()) // first, above the other switches
+    unmount()
+    await mount(<Settings />, { state: state({ claudeCode: { found: true, login }, todayDate: '2026-12-12' }), t: tEn })
+    expect(section().textContent).toBe('Claude Code’s login runs out on 2026-12-19: run claude in a terminal to sign in again; research fails once it has run out.')
+    expect(section().hasAttribute('data-plain')).toBe(false)
+  })
+
+  it('alerts when claude is missing or not signed in, and says so plainly when its login cannot be checked (M3.10)', async () => {
+    const section = () => document.querySelector('.op-claude')!
+    await mount(<Settings />, { state: state({ claudeCode: { found: false, login: null } }) })
+    expect(section().textContent).toBe('研究选了 Claude Code，但找不到 claude 命令：装好 Claude Code 并登录，否则研究会失败。')
+    expect([section().getAttribute('role'), section().hasAttribute('data-broken')]).toEqual(['alert', true])
+    unmount()
+    await mount(<Settings />, { state: state({ claudeCode: { found: true, login: { loggedIn: false, authMethod: null, subscriptionType: null, expiresAt: null } } }) })
+    expect(section().textContent).toBe('研究选了 Claude Code，但它没有登录：在终端里运行 claude 登录，否则研究会失败。')
+    unmount()
+    await mount(<Settings />, { state: state({ claudeCode: { found: true, login: null } }) })
+    expect(section().textContent).toBe('研究用 Claude Code，但问不到它的登录情况；研究失败时看运行记录里的原因。')
+    unmount()
+    await mount(<Settings />, { state: state({ claudeCode: null }) })
+    expect(document.querySelector('.op-claude')).toBeNull()
+  })
+
   it('says whether other chats can look Outpost up, and switches it, in no warning colours (M3.1)', async () => {
     const api = stubApi({ 'POST lookup': { ok: true } })
     const { refresh } = await mount(<Settings />, { state: state({ browserAvailable: true }) })
@@ -312,6 +341,18 @@ describe('the form', () => {
 
 describe('the models', () => {
   const [RESEARCH, VERIFY, BRIEF, FOLLOWUP] = ROLES
+
+  it('offers Claude Code for research, the check and the brief, never for 追问, which then runs on DSH’s default (M3.10)', async () => {
+    const claude = { provider: 'claude-code', name: 'Claude Code', billing: 'subscription' as const, error: null, models: [{ id: 'sonnet', name: 'Sonnet' }, { id: 'opus', name: 'Opus' }] }
+    stubApi({ 'GET models': { ...MODELS, groups: [...MODELS.groups, claude] } })
+    await mount(<Settings />, { state: state(), configForm: formOf({ ...SAVED, model: { provider: 'claude-code', model: 'sonnet' } }).form })
+    const groupsOf = (select: HTMLSelectElement) => [...select.querySelectorAll('optgroup')].map(group => group.label)
+    for (const label of [RESEARCH, VERIFY, BRIEF]) expect(groupsOf(picker(label)), label).toEqual(['DeepSeek', 'Ollama (local)', 'Claude Code'])
+    expect(picker(RESEARCH).value).toBe(ref('claude-code', 'sonnet'))
+    expect(picker(VERIFY).options[0]!.textContent).toBe('跟调研一样（Claude Code · Sonnet）')
+    expect(groupsOf(picker(FOLLOWUP))).toEqual(['DeepSeek', 'Ollama (local)'])
+    expect(picker(FOLLOWUP).options[0]!.textContent).toBe('DeepSeek Harness 的默认模型（DeepSeek · deepseek-flash）')
+  })
 
   it('offers the models DSH can use, grouped by provider', async () => {
     await mount(<Settings />, { state: state(), configForm: formOf().form })

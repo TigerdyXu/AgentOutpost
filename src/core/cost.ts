@@ -42,6 +42,8 @@ export function addedUsage(total: Usage, more: Partial<Usage>): Usage {
     const count = (total[key] ?? 0) + (more[key] ?? 0)
     if (count) sum[key] = count
   }
+  const usd = Math.round(((total.claudeUsd ?? 0) + (more.claudeUsd ?? 0)) * 1e6) / 1e6
+  if (usd) sum.claudeUsd = usd
   return sum
 }
 

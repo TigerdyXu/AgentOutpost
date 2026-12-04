@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { billingOf, modelFor, onDeepSeek, type ModelSettings } from '../../src/core/models.ts'
+import { billingOf, CLAUDE_CODE, isClaudeCode, modelFor, onDeepSeek, type ModelSettings } from '../../src/core/models.ts'
 
 const A = { provider: 'deepseek-official', model: 'deepseek-flash' }
 const B = { provider: 'ollama', model: 'qwen3:8b' }
@@ -24,6 +24,25 @@ describe('modelFor', () => {
     const old = { model: A } as unknown as ModelSettings
     for (const role of ['research', 'verify', 'brief', 'followup'] as const) expect(modelFor(role, old), role).toBe(A)
     expect(modelFor('verify', {} as ModelSettings)).toBeNull()
+  })
+})
+
+describe('Claude Code as a model (M3.10)', () => {
+  const CC = { provider: CLAUDE_CODE, model: 'sonnet' }
+
+  it('is the user’s own Claude plan: ¥0, never metered', () => {
+    expect(billingOf(CLAUDE_CODE)).toBe('subscription')
+    expect(billingOf(CLAUDE_CODE, 'Claude Code')).toBe('subscription')
+    expect(isClaudeCode(CC)).toBe(true)
+    expect(isClaudeCode(A)).toBe(false)
+    expect(isClaudeCode(null)).toBe(false)
+  })
+
+  it('runs research, checks and the brief, but a 追问 chat (a chat of DSH) falls to DSH’s default model instead', () => {
+    for (const role of ['research', 'verify', 'brief'] as const) expect(modelFor(role, { ...none, model: CC }), role).toBe(CC)
+    expect(modelFor('followup', { ...none, model: CC })).toBeNull()
+    expect(modelFor('followup', { ...none, model: CC, followupModel: CC })).toBeNull()
+    expect(modelFor('followup', { ...none, model: CC, followupModel: A })).toBe(A)
   })
 })
 
