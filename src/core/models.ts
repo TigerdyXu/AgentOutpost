@@ -16,6 +16,12 @@ export const CLAUDE_CODE = 'claude-code'
 /** Research sessions on Claude Code are named `claude-<kind>-<run>`, apart from DSH's `outpost-…`: DSH has nothing to open or archive for them. */
 export const CLAUDE_SESSION_PREFIX = 'claude-'
 
+/** The kind of run a Claude Code session is for (`claude-daily-1234abcd` → `daily`), or null for any other session. */
+export function claudeSessionKind(sessionId: string): string | null {
+  if (!sessionId.startsWith(CLAUDE_SESSION_PREFIX)) return null
+  return /^([A-Za-z]+)-[0-9a-f]{8}$/.exec(sessionId.slice(CLAUDE_SESSION_PREFIX.length))?.[1] ?? null
+}
+
 /** Whether `ref` is a model of Claude Code rather than one of DSH. */
 export const isClaudeCode = (ref: ModelRef | null | undefined): boolean => ref?.provider === CLAUDE_CODE
 

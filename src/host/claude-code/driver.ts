@@ -42,6 +42,8 @@ export interface ClaudeCodeOptions {
   endpoint: McpEndpoint
   /** How long a stopped `claude` gets to end before it is killed outright. */
   killGraceMs?: number
+  /** What the session is told beside `TOOL_NOTE`, by its id (M3.12: `prompts/claude/<kind>.md`); null for nothing more. */
+  note?: (sessionId: string) => string | null
   log?: (message: string) => void
 }
 
@@ -193,7 +195,7 @@ export function runClaude(command: ClaudeCommand, args: string[], input: string,
  * One live session: its Claude session id, its model, its tools on the endpoint, the MCP configuration file that reaches
  * them, and the usage Claude Code last reported for it (a resumed round reports the session's total so far).
  */
-interface Live { uuid: string; model: string; tools: McpSession; config: string; reported: Usage }
+interface Live { uuid: string; model: string; tools: McpSession; config: string; reported: Usage; note: string }
 
 /** What `now` adds to `before`, count by count (never below 0). */
 function since(now: Usage, before: Usage): Usage {
@@ -233,7 +235,8 @@ export class ClaudeCodeDriver {
     const config = join(this.configDir, `${uuid}.json`)
     const mcp = { mcpServers: { [SERVER]: { type: 'http', url: tools.url, headers: { Authorization: `Bearer ${tools.token}` } } } }
     writeFileSync(config, JSON.stringify(mcp), { mode: 0o600 })
-    const live: Live = { uuid, model: spec.model?.model ?? 'sonnet', tools, config, reported: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 } }
+    const extra = this.options.note?.(spec.sessionId)
+    const live: Live = { uuid, model: spec.model?.model ?? 'sonnet', tools, config, reported: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 }, note: extra ? `${TOOL_NOTE}\n\n${extra}` : TOOL_NOTE }
     this.live.set(spec.sessionId, live)
     return this.round(live, ['--session-id', live.uuid], spec.prompt, signal)
   }
@@ -265,7 +268,7 @@ export class ClaudeCodeDriver {
       '--mcp-config', live.config, '--strict-mcp-config',
       '--tools', OWN_TOOLS, '--allowedTools', `${OWN_TOOLS},mcp__${SERVER}`,
       '--setting-sources', 'project', '--disable-slash-commands',
-      '--append-system-prompt', TOOL_NOTE,
+      '--append-system-prompt', live.note,
     ]
   }
 

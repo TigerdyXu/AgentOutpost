@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { billingOf, CLAUDE_CODE, isClaudeCode, modelFor, onDeepSeek, type ModelSettings } from '../../src/core/models.ts'
+import { billingOf, CLAUDE_CODE, claudeSessionKind, isClaudeCode, modelFor, onDeepSeek, type ModelSettings } from '../../src/core/models.ts'
 
 const A = { provider: 'deepseek-official', model: 'deepseek-flash' }
 const B = { provider: 'ollama', model: 'qwen3:8b' }
@@ -29,6 +29,13 @@ describe('modelFor', () => {
 
 describe('Claude Code as a model (M3.10)', () => {
   const CC = { provider: CLAUDE_CODE, model: 'sonnet' }
+
+  it('tells the kind of run from a Claude Code session’s name (M3.12)', () => {
+    expect(claudeSessionKind('claude-daily-1234abcd')).toBe('daily')
+    expect(claudeSessionKind('claude-topicCheck-0f0f0f0f')).toBe('topicCheck')
+    expect(claudeSessionKind('outpost-daily-1234abcd')).toBeNull()
+    expect(claudeSessionKind('claude-daily')).toBeNull()
+  })
 
   it('is the user’s own Claude plan: ¥0, never metered', () => {
     expect(billingOf(CLAUDE_CODE)).toBe('subscription')

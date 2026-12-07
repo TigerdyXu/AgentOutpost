@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { say } from '../../../src/core/messages.ts'
 import { CLAUDE_CODE } from '../../../src/core/models.ts'
-import { ClaudeCodeDriver, CLAUDE_SESSION_PREFIX } from '../../../src/host/claude-code/driver.ts'
+import { ClaudeCodeDriver, CLAUDE_SESSION_PREFIX, TOOL_NOTE } from '../../../src/host/claude-code/driver.ts'
 import { McpEndpoint } from '../../../src/host/claude-code/mcp.ts'
 import type { SessionSpec, ToolSpec } from '../../../src/host/ports.ts'
 
@@ -69,6 +69,21 @@ describe('a research round on Claude Code (M3.10)', () => {
     expect(serverOf(args).headers.Authorization).toMatch(/^Bearer [0-9a-f]{64}$/)
     await driver.release(spec().sessionId)
     expect(existsSync(file)).toBe(false)
+  })
+
+  it('tells a session what its kind needs beside the tool names, on every round (M3.12)', async () => {
+    await driver.close()
+    driver = new ClaudeCodeDriver({
+      command: () => command, env: () => ({ ...process.env, FAKE_CLAUDE: JSON.stringify(plan), FAKE_CLAUDE_LOG: join(dir, 'log.jsonl'), NO_PROXY: '127.0.0.1,localhost' }),
+      cwd: dir, endpoint, killGraceMs: 200, note: id => id.includes('daily') ? '先查全，再下结论。' : null,
+    })
+    await driver.run(spec(), never())
+    await driver.nudge(spec().sessionId, 'go on', never())
+    await driver.run(spec({ sessionId: 'claude-verify-1234abcd' }), never())
+    const [first, nudged, verify] = given().map(entry => flag(entry.args, '--append-system-prompt')!)
+    expect(first).toBe(`${TOOL_NOTE}\n\n先查全，再下结论。`)
+    expect(nudged).toBe(first)
+    expect(verify).toBe(TOOL_NOTE)
   })
 
   it('counts a resumed round as what it adds: Claude Code reports the session’s total so far', async () => {

@@ -12,13 +12,14 @@ import { join } from 'node:path'
 import type { OutpostConfig } from '../config.ts'
 import { localDate } from '../core/calendar.ts'
 import { addedUsage, costOf, pricesAt, pricesFor } from '../core/cost.ts'
-import { billingOf, isClaudeCode, modelFor, onDeepSeek, type Billing, type ModelRef } from '../core/models.ts'
+import { billingOf, claudeSessionKind, isClaudeCode, modelFor, onDeepSeek, type Billing, type ModelRef } from '../core/models.ts'
 import type { Axes, Id, Landscape, TopicVersion, Usage } from '../core/types.ts'
 import { openDb, lockDataDir, type Db } from '../store/db.ts'
 import { Repo } from '../store/repo.ts'
 import { createApi } from './api.ts'
 import { SystemClock } from './clock.ts'
 import { ClaudeCodeDriver } from './claude-code/driver.ts'
+import { claudeNote } from './prompts.ts'
 import { askStatus, claudeEnv, findClaude, systemProxy, type ClaudeLogin } from './claude-code/env.ts'
 import { McpEndpoint } from './claude-code/mcp.ts'
 import { ClaudeCodeModelClient } from './claude-code/model.ts'
@@ -158,7 +159,8 @@ export class Runtime {
       env: () => claudeEnv(process.env, systemProxy, findClaude(process.env)), cwd: this.workspaceDir,
     }
     this.claudeEndpoint = new McpEndpoint()
-    this.driver = parts.driver ?? new RoutingSessionDriver(new DshSessionDriver(ctx, this.workspaceDir), new ClaudeCodeDriver({ ...claude, endpoint: this.claudeEndpoint, log }))
+    const note = (sessionId: string) => { const kind = claudeSessionKind(sessionId); return kind ? claudeNote(kind) : null }
+    this.driver = parts.driver ?? new RoutingSessionDriver(new DshSessionDriver(ctx, this.workspaceDir), new ClaudeCodeDriver({ ...claude, endpoint: this.claudeEndpoint, note, log }))
     this.model = parts.model ?? new RoutingModelClient(new DshModelClient(ctx, () => modelFor('brief', this.settings())), new ClaudeCodeModelClient(claude), () => modelFor('brief', this.settings()))
     this.icons = parts.icons ?? new NodeIconFetcher(this.iconsDir)
     this.browserInstalled = parts.browserInstalled ?? (() => browserPackagesInstalled((ctx as { baseUrl?: unknown }).baseUrl))

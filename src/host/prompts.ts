@@ -33,6 +33,16 @@ function nameOf(manifest: string): unknown {
 }
 
 /**
+ * What a research session on Claude Code is told beside the task (M3.12): `prompts/claude/<kind>.md`, or null when the
+ * kind has none. Read on every use, like the prompts.
+ */
+export function claudeNote(kind: string): string | null {
+  if (!/^[A-Za-z]+$/.test(kind)) return null
+  const file = join(packageRoot(), 'prompts', 'claude', `${kind}.md`)
+  return existsSync(file) ? readFileSync(file, 'utf8').trim() : null
+}
+
+/**
  * `prompts/<name>.md` with each `{{var}}` replaced by `vars[var]`. Values go in as they are: braces inside a value are
  * not expanded again.
  * @throws When the template names a variable `vars` does not give.

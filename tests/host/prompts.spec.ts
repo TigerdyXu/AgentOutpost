@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { packageRoot, renderPrompt } from '../../src/host/prompts.ts'
+import { claudeNote, packageRoot, renderPrompt } from '../../src/host/prompts.ts'
 
 const RECOMMEND_VARS = { trackName: 'AI 编程助手', trackBrief: '盯住编程 Agent', dimensions: '定位、体验', today: '2026-11-25', tracked: '（还没有）', elsewhere: '千问Go!（阿里巴巴）', previous: '（没有）', refine: '{{trackName}} 原样保留', passedOver: '（没有）' }
 const BASELINE_VARS = { productName: 'Cursor', company: 'Anysphere', form: 'IDE', officialDomains: 'cursor.com', today: '2026-11-25', dimensions: '- positioning：定位' }
@@ -110,3 +110,13 @@ describe('renderPrompt', () => {
     expect(daily).not.toContain('knownUrls 里的网址不算新来源')
   })
 })
+
+describe('claudeNote (M3.12)', () => {
+  it('reads what a Claude Code session of a kind is told beside the task, and nothing for a kind without one', () => {
+    expect(claudeNote('daily')).toBe(readFileSync(join(packageRoot(), 'prompts', 'claude', 'daily.md'), 'utf8').trim())
+    expect(claudeNote('daily')).toContain('无新动态')
+    expect(claudeNote('verify')).toBeNull()
+    expect(claudeNote('../daily')).toBeNull() // a name, never a path
+  })
+})
+
