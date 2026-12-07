@@ -779,6 +779,44 @@ describe('Scheduler: the day', () => {
   })
 })
 
+describe('Scheduler: 全部立即更新 (M3.11)', () => {
+  it('updates every tracked product at once, never the paused, then writes the day’s brief anew', async () => {
+    addProduct('p4', 'Zed', 'baselining', false)
+    addProduct('p5', 'Cline', 'paused')
+    await scheduler.runDay(DAY)
+    calls.runDailyProduct.length = 0
+    calls.rebaseline.length = 0
+    plays.p2 = [{ findings: [{ headline: 'Windsurf 发布 Wave 9' }] }]
+    events.length = 0
+
+    await scheduler.updateAll()
+
+    expect(dailyIds().sort()).toEqual(['p1', 'p2', 'p3']) // again, though the day had run them: the user asked
+    expect(calls.rebaseline).toEqual([['p4']])
+    expect(events.at(-1)).toBe(`brief ${DAY}`) // the brief written anew once all are over
+    expect(repo.getBrief(DAY)!.gist).not.toBe(NO_NEWS_GIST)
+    expect(scheduler.updatingAll()).toBeNull()
+  })
+
+  it('says how far it has got, and a second ask while it runs joins it', async () => {
+    holds.p1 = gate()
+    const first = scheduler.updateAll()
+    await flush()
+    expect(scheduler.updatingAll()).toEqual({ done: 2, total: 3 })
+    const second = scheduler.updateAll()
+    holds.p1.open()
+    await Promise.all([first, second])
+    expect(dailyIds().sort()).toEqual(['p1', 'p2', 'p3'])
+    expect(scheduler.updatingAll()).toBeNull()
+  })
+
+  it('works while automatic updates are paused: the user asked', async () => {
+    repo.setSetting(AUTO_PAUSED, true)
+    await scheduler.updateAll()
+    expect(dailyIds().sort()).toEqual(['p1', 'p2', 'p3'])
+  })
+})
+
 describe('Scheduler: 立即更新', () => {
   it('runs the product and writes today\'s brief when there is none yet', async () => {
     plays.p2 = [{ findings: [{ headline: 'Windsurf 发布 Wave 9' }] }]
@@ -801,6 +839,14 @@ describe('Scheduler: 立即更新', () => {
     const news = repo.findingsOfDate(DAY).find(f => f.productId === 'p2')!
     expect(repo.getBrief(DAY)!.findingIds).toEqual([news.id])
     expect(news.late).toBe(true)
+  })
+
+  it('writes the brief’s gist once 立即更新 brings news to a day that had none', async () => {
+    await scheduler.runDay(DAY)
+    expect(repo.getBrief(DAY)!.gist).toBe(NO_NEWS_GIST)
+    plays.p2 = [{ findings: [{ headline: 'Windsurf 发布 Wave 9' }] }]
+    await scheduler.runProductNow('p2')
+    expect(repo.getBrief(DAY)!.gist).not.toBe(NO_NEWS_GIST)
   })
 
   it('re-baselines a product stuck in 建档中 instead of updating it', async () => {

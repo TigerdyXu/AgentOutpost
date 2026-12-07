@@ -87,6 +87,8 @@ export interface StateView {
    * login (null when it could not be asked). Never the email or the organization.
    */
   claudeCode: { found: boolean; login: ClaudeLogin | null } | null
+  /** 「全部立即更新」 in flight (M3.11): products done of all; null when it is not running. */
+  updatingAll: { done: number; total: number } | null
   /** Neither research preset can compose a session (`Runtime.researchPreset`): no research runs at all until it is fixed. */
   researchBroken: boolean
   /** The data directory in use (database, icons, working files), for 设置 to show; it cannot be changed while Outpost runs. */
@@ -367,6 +369,11 @@ export interface Api {
    * (a baseline, daily run or check, queued or running).
    */
   'POST products/:id/delete': { response: { ok: true } }
+  /**
+   * 「全部立即更新」 (M3.11): 「立即更新」 of every tracked product at once (the paused not), then the day's brief anew;
+   * answers at once with how many products it covers. Asked again while it runs, it is the same round.
+   */
+  'POST update-all': { response: { total: number } }
   /** 「立即更新」: answers at once with the run it started (a baseline first, if a card is missing), or the one in flight. */
   'POST products/:id/update-now': { response: { runId: Id } }
   /** The icon's bytes, for `<img src="/outpost/api/icons/<id>">` (not for `call`); 404 when there is none. */
@@ -814,6 +821,7 @@ export function createApi(rt: Runtime): (route: string, req: ApiRequestParts) =>
         quietRestOff: !restingOn(repo),
         autoPaused: repo.getSetting<boolean>(AUTO_PAUSED) === true,
         claudeCode: await rt.claudeCode(),
+        updatingAll: rt.scheduler.updatingAll(),
         researchBroken: preset === null,
         dataDir: rt.dataDir,
       }
@@ -1222,6 +1230,11 @@ export function createApi(rt: Runtime): (route: string, req: ApiRequestParts) =>
       repo.deleteProduct(p.id)
       removeIcons([p.id])
       return { ok: true as const }
+    },
+
+    'POST update-all': () => {
+      rt.background(rt.scheduler.updateAll(), 'update of all products')
+      return { total: rt.scheduler.updatingAll()?.total ?? 0 }
     },
 
     'POST products/:id/update-now': async ({ params }) => {

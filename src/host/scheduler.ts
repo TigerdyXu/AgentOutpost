@@ -108,6 +108,8 @@ export class Scheduler {
   private armedRunTime: string | null = null
   /** Whether automatic work was paused at the last look (start, or the minute's check): resuming is noticed within a minute. */
   private wasPaused = false
+  /** 「全部立即更新」 in flight (M3.11): how far it has got, and when it is over. */
+  private allNow: { progress: { done: number; total: number }; done: Promise<void> } | null = null
   /** Looks about once a minute whether the configured run time still is `armedRunTime`. */
   private cancelWatch: (() => void) | null = null
   private stopped = false
@@ -199,6 +201,36 @@ export class Scheduler {
     await this.queueBrief(date, `brief after updating product ${productId}`,
       () => repo.getBrief(date) ? this.deps.appendLate(date, productId) : this.deps.synthesize(date))
     return run
+  }
+
+  /**
+   * 「全部立即更新」 (M3.11): 「立即更新」 of every product a track follows (tracked; one in 建档中 baselined again), all at
+   * once (the runner keeps to `maxParallel`), whether automatic updates are paused or the product rests today: the user
+   * asked. Then the day's brief is written anew, its gist covering what came in. A second ask while it runs joins it.
+   * Resolves once all is over; never rejects (each product's failure is its run's, and logged).
+   */
+  updateAll(): Promise<void> {
+    if (this.allNow) return this.allNow.done
+    const ids = new Set<Id>()
+    for (const track of this.deps.repo.listTracks()) {
+      if (track.status === 'archived') continue
+      for (const p of this.deps.repo.productsOfTrack(track.id)) if (p.status === 'tracking' || p.status === 'baselining') ids.add(p.id)
+    }
+    const progress = { done: 0, total: ids.size }
+    const done = (async () => {
+      await Promise.all([...ids].map(id => this.runProductNow(id)
+        .catch((error: unknown) => { this.log(`update of product ${id} (全部立即更新) failed: ${messageOf(error)}`) })
+        .finally(() => { progress.done++ })))
+      const date = localDate(this.deps.clock.now())
+      if (this.deps.repo.getBrief(date)) await this.rewriteBrief(date)
+    })().finally(() => { this.allNow = null })
+    this.allNow = { progress, done }
+    return done
+  }
+
+  /** How far 「全部立即更新」 has got (products done of all), or null when it is not running. */
+  updatingAll(): { done: number; total: number } | null {
+    return this.allNow ? { ...this.allNow.progress } : null
   }
 
   /**

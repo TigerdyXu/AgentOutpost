@@ -108,6 +108,7 @@ export function Today(): ReactNode {
   const [trackId, setTrackId] = useState<Id | null>(null)
   const [readingAll, setReadingAll] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+  const [startingAll, setStartingAll] = useState(false)
 
   // One read of the state after a burst of cards leaving the viewport, not one each.
   const marking = useRef({ inflight: 0, changed: false })
@@ -153,6 +154,21 @@ export function Today(): ReactNode {
   const everyFinding = [...main, ...minor]
   const allRead = everyFinding.every(f => f.read || read.has(f.id))
 
+  // 「全部立即更新」 (M3.11): every tracked product's update now; the brief fills in as they finish (it is polled).
+  const canUpdateAll = !past && (state?.tracks.some(entry => entry.products.some(({ product }) => product.status === 'tracking' || product.status === 'baselining')) ?? false)
+  const updatingAll = state?.updatingAll ?? null
+  const updateAll = async () => {
+    setStartingAll(true)
+    setProblem(null)
+    try {
+      await call('POST update-all', {})
+      refresh()
+    } catch (failure) {
+      setProblem(describeError(t, failure instanceof Error ? failure : new Error(String(failure))))
+    } finally {
+      setStartingAll(false)
+    }
+  }
   const readAll = async () => {
     if (!brief) return
     setReadingAll(true)
@@ -211,6 +227,9 @@ export function Today(): ReactNode {
           onClick={() => { navigate({ page: 'today', date: prevDate }) }}>{t('today.prevDay', { day: dayTitle(t, prevDate, 'today.shortDate') })}</button>}
         {forward && <button type="button" className="op-button" data-size="small" onClick={() => { navigate(forward) }}>
           {forward.date ? t('today.nextDay', { day: dayTitle(t, forward.date, 'today.shortDate') }) : t('today.back')}</button>}
+        {canUpdateAll && <button type="button" className="op-button op-update-all" data-size="small" disabled={startingAll || updatingAll !== null}
+          aria-busy={startingAll || updatingAll !== null || undefined} onClick={() => { void updateAll() }}>
+          {updatingAll ? t('today.updatingAll', { done: updatingAll.done, total: updatingAll.total }) : t('today.updateAll')}</button>}
         {!noNews && <button type="button" className="op-button" data-size="small" disabled={allRead || readingAll} onClick={() => { void readAll() }}>{t('today.readAll')}</button>}
       </div>
     </header>

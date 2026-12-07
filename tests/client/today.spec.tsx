@@ -134,7 +134,7 @@ describe('the day', () => {
   it('steps to the day before and after by their dates, and back to today (M3.5)', async () => {
     const { api, context } = await show({ ...view([finding('f1', 'p1')]), prevDate: '2026-11-24' })
     expect(api.requests.find(r => r.path === 'brief')!.query).toEqual({})
-    expect(all('.op-day-nav > button').map(button => button.textContent)).toEqual(['‹ 11月24日 周二', '全部已读'])
+    expect(all('.op-day-nav > button').map(button => button.textContent)).toEqual(['‹ 11月24日 周二', '全部立即更新', '全部已读'])
     await click('‹ 11月24日 周二')
     expect(context.navigate).toHaveBeenCalledWith({ page: 'today', date: '2026-11-24' })
     unmount()
@@ -191,9 +191,23 @@ describe('the day', () => {
     expect(document.querySelector('.op-paused')).toBeNull()
   })
 
+  it('updates every product at once from today’s brief, and says how far it has got (M3.11)', async () => {
+    const api = stubApi({ 'GET brief': view([finding('f1', 'p1')]), 'POST update-all': { total: 3 }, 'POST findings/:id/read': { ok: true } })
+    const shell = await mount(<Today />, { state: shellState })
+    const button = () => document.querySelector<HTMLButtonElement>('.op-update-all')!
+    expect(button().textContent).toBe('全部立即更新')
+    await click(button())
+    expect(api.requests.filter(r => r.method === 'POST' && r.path === 'update-all')).toHaveLength(1)
+    expect(shell.refresh).toHaveBeenCalled()
+    unmount()
+    await mount(<Today />, { state: { ...shellState, updatingAll: { done: 1, total: 3 } }, t: tEn })
+    expect(button().textContent).toBe('Updating 1/3…')
+    expect(button().disabled).toBe(true)
+  })
+
   it('offers no step back when there is no earlier brief', async () => {
     await show(view([finding('f1', 'p1')]))
-    expect(all('.op-day-nav > button').map(button => button.textContent)).toEqual(['全部已读'])
+    expect(all('.op-day-nav > button').map(button => button.textContent)).toEqual(['全部立即更新', '全部已读'])
   })
 
   it('filters by track with the counts in the pills', async () => {
@@ -523,7 +537,8 @@ describe('the rest of the day', () => {
     expect(document.querySelector('.op-gist')).toBeNull()
     expect(document.querySelector('.op-filter')).toBeNull()
     expect(document.querySelector('.op-quiet')).toBeNull()
-    expect(all('.op-day-nav > button').map(button => button.textContent)).toEqual([])
+    // Only the way to update all now (M3.11): a quiet day is when one may want it most.
+    expect(all('.op-day-nav > button').map(button => button.textContent)).toEqual(['全部立即更新'])
     expect(text()).not.toContain('今天没动静')
     expect(meta()).toBe('08:12 跑完 · 6 个产品')
   })
@@ -595,8 +610,8 @@ describe('the rest of the day', () => {
     expect(text()).toContain('还没有哨报：前哨每天 08:00 跑完后会出现在这里')
     expect(all('.op-card')).toHaveLength(0)
     expect(title()).toBe('11月25日 · 周三')
-    // No earlier brief: no step back.
-    expect(all('.op-day-nav > button')).toEqual([])
+    // No earlier brief: no step back; updating all now still can be (M3.11).
+    expect(all('.op-day-nav > button').map(button => button.textContent)).toEqual(['全部立即更新'])
     unmount()
     // Without the time, it leaves the time out.
     await show({ brief: null, findings: [], products: [], sources: [], changed: {}, prevDate: '2026-11-24', notes: {}, recaps: [], nextDate: null }, { state: undefined })

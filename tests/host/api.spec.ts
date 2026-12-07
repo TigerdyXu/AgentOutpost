@@ -1411,6 +1411,24 @@ describe('products', () => {
   })
 })
 
+describe('POST update-all (M3.11)', () => {
+  it('updates every tracked product at once, says how many, and how far it has got in the state', async () => {
+    const track = addTrack({ dimensions: [{ key: 'positioning', label: '定位' }] })
+    for (const [id, name, status] of [['p1', 'Cursor', 'tracking'], ['p2', 'Windsurf', 'tracking'], ['p3', 'Zed', 'paused']] as const) {
+      addProduct(id, name, status, track.id)
+      card(id, 'positioning', 1, [])
+    }
+    const held = gate()
+    host.driver.script[DAILY] = holds(held.promise)
+    expect(ok(await host.call('POST', 'update-all')).json()).toEqual({ total: 2 })
+    await vi.waitFor(async () => { expect(ok(await host.call('GET', 'state')).json<ApiResponse<'GET state'>>().updatingAll).toEqual({ done: 0, total: 2 }) })
+    expect(ok(await host.call('POST', 'update-all')).json()).toEqual({ total: 2 }) // asked again: the same round
+    held.open()
+    await vi.waitFor(async () => { expect(ok(await host.call('GET', 'state')).json<ApiResponse<'GET state'>>().updatingAll).toBeNull() })
+    expect(host.driver.runs.filter(r => r.sessionId.startsWith(DAILY))).toHaveLength(2) // the paused one is left alone
+  })
+})
+
 describe('POST products/:id/update-now', () => {
   let track: Track
   beforeEach(() => {

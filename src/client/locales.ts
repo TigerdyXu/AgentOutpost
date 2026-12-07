@@ -112,6 +112,8 @@ const OWN = {
   'today.noBrief': ['还没有哨报：前哨每天 {time} 跑完后会出现在这里', 'No brief yet: it appears here after Outpost’s daily run at {time}'],
   'today.noBriefAnyTime': ['还没有哨报：前哨每天跑完后会出现在这里', 'No brief yet: it appears here after Outpost’s daily run'],
   'today.noBriefThatDay': ['这一天没有哨报', 'There is no brief for this day'],
+  'today.updateAll': ['全部立即更新', 'Update all now'],
+  'today.updatingAll': ['正在更新 {done}/{total}…', 'Updating {done}/{total}…'],
   'today.paused': ['自动更新已暂停，在「设置」里恢复。', 'Automatic updates are paused; resume them on Settings.'],
   'today.resting': ['今天轮休（最近 3 天没有重要消息，隔天更新）：{names}', 'Resting today (no major or notable news in 3 days, updated every other day): {names}'],
   'today.skipped': ['因预算未跑：{names}（{reason}）', 'Not run, over budget: {names} ({reason})'],
